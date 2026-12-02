@@ -599,7 +599,16 @@ async function ayarlar(v) {
     <div class="lab" style="margin-top:22px">Alan adı (Google ve paylaşım önizlemeleri)</div>
     <div class="grid g2" style="margin-top:12px">
      <label class="f">Site adresi<input class="in" id="ssu" placeholder="https://iyigiy-39c89.web.app" value="${esc(S.siteUrl || '')}" inputmode="url" autocomplete="off"></label>
-     <p class="muted" style="font-size:12.5px;line-height:1.6;align-self:end">iyigiy.com bağlanınca buraya <b>https://iyigiy.com</b> yazın. Kombin ve mağaza sayfalarının canonical adresi, paylaşım etiketleri ve sitemap bu adresi kullanır; eski adres bu adrese yönlenir. Boşsa web.app adresi kullanılır.</p></div></div>
+     <p class="muted" style="font-size:12.5px;line-height:1.6;align-self:end">iyigiy.com bağlanınca buraya <b>https://iyigiy.com</b> yazın. Kombin ve mağaza sayfalarının canonical adresi, paylaşım etiketleri ve sitemap bu adresi kullanır; eski adres bu adrese yönlenir. Boşsa web.app adresi kullanılır.</p></div>
+    <div class="lab" style="margin-top:22px">Teslimat süresi (iş günü · Google ürün sonuçlarında gösterilir, boşsa gösterilmez)</div>
+    <div class="grid g4" style="margin-top:12px">
+     ${[['handlingMin', 'Hazırlık en az'], ['handlingMax', 'Hazırlık en çok'], ['transitMin', 'Kargoda en az'], ['transitMax', 'Kargoda en çok']].map(([k, l]) =>
+       `<label class="f">${l}<input class="in" type="number" min="0" max="30" data-dl="${k}" value="${S.delivery?.[k] ?? ''}"></label>`).join('')}</div>
+    <div class="lab" style="margin-top:22px">Şirket bilgileri (alt bilgi, İletişim, KVKK ve Google'daki işletme verisi)</div>
+    <div class="grid g2" style="margin-top:12px">
+     ${[['name', 'Ticari unvan', 'iyigiy ... Ltd. Şti.'], ['mersis', 'MERSİS numarası', ''], ['email', 'Müşteri hizmetleri e-postası', 'destek@iyigiy.com'], ['phone', 'Telefon', '+90 ...'],
+       ['address', 'Adres', ''], ['instagram', 'Instagram adresi', 'https://instagram.com/iyigiy']].map(([k, l, ph]) =>
+       `<label class="f">${l}<input class="in" data-co="${k}" value="${esc(S.company?.[k] || '')}" placeholder="${esc(ph)}" autocomplete="off"></label>`).join('')}</div></div>
    </div>
    <div class="row" style="margin-top:18px"><button class="btn" id="ssave">Ayarları kaydet</button></div>
    <div class="card" style="margin-top:28px"><div class="lab">Gemini (görsel üretimi)</div>
@@ -615,6 +624,9 @@ async function ayarlar(v) {
     const su = $('#ssu').value.trim().replace(/\/+$/, '');
     if (su && !/^https:\/\/[a-z0-9.-]+$/i.test(su)) return toast('Site adresi https:// ile başlamalı, sonunda yol olmamalı (ör. https://iyigiy.com)', 'bad');
     data.siteUrl = su;
+    data.delivery = {}; $$('[data-dl]').forEach(i => { if (i.value !== '') data.delivery[i.dataset.dl] = +i.value; });
+    data.company = {}; $$('[data-co]').forEach(i => data.company[i.dataset.co] = i.value.trim());
+    if (data.company.instagram && !/^https:\/\//.test(data.company.instagram)) return toast('Instagram adresi https:// ile başlamalı', 'bad');
     await setDoc(doc(db, 'settings', 'main'), data, { merge: true }); resetSettingsCache(); S = await getSettings(); toast('Ayarlar kaydedildi');
   };
   $('#gsave').onclick = () => { localStorage.setItem('iy_gemini_key', $('#gk').value.trim()); localStorage.setItem('iy_gemini_model', $('#gm').value); toast('Gemini ayarı bu tarayıcıya kaydedildi'); };

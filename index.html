@@ -79,6 +79,7 @@ body.knob #prog{opacity:0}
 .prev:hover{color:var(--gold2)}
 .dotl::after{content:"";animation:dl 1.2s steps(4) infinite}
 @keyframes dl{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 </style>
 </head>
 <body data-s="intro">
@@ -93,6 +94,7 @@ body.knob #prog{opacity:0}
 <div id="top"><div class="logo">iyigiy</div>
   <nav class="tl"><a href="/kombinler">Tüm kombinler</a><a href="/hesap">Hesabım</a><a href="/sepet">Sepet <b data-cart-count></b></a></nav>
   <div class="me" id="me"></div></div>
+<nav class="sr-only" aria-label="Site haritası"><ul><li><a href="/kombinler">Hazır kombinler</a></li><li><a href="/kombinler/kadin">Kadın kombinleri</a></li><li><a href="/kombinler/erkek">Erkek kombinleri</a></li><li><a href="/hakkimizda">Hakkımızda</a></li><li><a href="/sss">Sıkça sorulan sorular</a></li><li><a href="/influencer">Satış ortaklığı</a></li><li><a href="/iletisim">İletişim</a></li></ul></nav>
 <a id="allBtn" href="/kombinler">Tüm kombinler →</a>
 <div id="hint"><span id="hintT">Kılıfları sağa sola itin, birine dokunun</span></div>
 <button id="back">← Gardıroba dön</button>

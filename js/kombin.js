@@ -1,6 +1,6 @@
 // Kombin detay sayfası (paylaşılabilir link): /kombin/<slug>
 // Sayfa sunucuda (functions/ssr.js) başlık, önizleme etiketleri ve içerikle hazırlanır; bu dosya etkileşimi ekler.
-import { db, fs, mountNav, loadKombinImage, kombinUrl, kombinTotal, addToCart, localProfile, recommendSize, pairingText, WORLDS, tl, esc, toast, $, $$ } from './app.js';
+import { db, fs, mountNav, loadKombinImage, kombinImageUrl, kombinUrl, kombinCrumbs, crumbsHtml, kombinAlt, kombinTotal, addToCart, localProfile, recommendSize, pairingText, WORLDS, tl, esc, toast, $, $$ } from './app.js';
 const { doc, getDoc, getDocs, collection, query, where, limit } = fs;
 mountNav('list');
 const root = $('#root');
@@ -28,9 +28,12 @@ try {
   const [ps, ex] = await Promise.all([load(k.productIds), load(k.extraIds)]);
   const products = Object.fromEntries([...ps, ...ex].map(p => [p.id, p]));
   const base = kombinTotal(k, products);
-  document.title = 'iyigiy · ' + k.name;
-  root.innerHTML = `<div class="kd"><div class="hero" id="hero"></div><div>
-    <div class="between"><a class="link" href="/kombinler" style="font-size:13px">← Tüm kombinler</a></div>
+  // Sunucuda hazırlanan sayfada başlık arama için optimize edildi; yalnızca yerel önizlemede değiştirilir.
+  if (!document.body.dataset.kid) document.title = k.name + ' | iyigiy';
+  // Sunucunun koyduğu kahraman görseli korunur (yeniden indirilmez, sayfa kaymaz).
+  const heroImg = $('#hero img')?.outerHTML || '';
+  root.innerHTML = `<div class="kd"><div class="hero" id="hero">${heroImg}</div><div>
+    <div class="between">${crumbsHtml(kombinCrumbs(k).concat([[k.name, kombinUrl(k)]]))}</div>
     <div class="lab" style="margin-top:22px">${WORLDS[k.world]} · ${esc(k.occ || '')}</div><h1 style="margin:10px 0 14px">${esc(k.name)}</h1>
     <p class="muted" style="line-height:1.7;max-width:560px">${esc(k.desc || '')}</p>
     <div class="pcs">${ps.map(p => `<div class="pc"><img src="${esc(p.images?.[0] || '')}" data-g="${p.id}" alt="${esc(p.name)}"><div><b>${esc(p.name)}</b><div class="muted" style="font-size:13px;margin-top:4px">${tl(p.price)}</div>
@@ -47,7 +50,9 @@ try {
     $('#tot').textContent = tl(base + add); $('#totx').textContent = xs.length ? `Kombin ${tl(base)} + eşlik eden ${tl(add)}` : ''; };
   $$('[data-x]').forEach(c => c.onchange = upd);
   if ($('#share')) $('#share').onclick = () => navigator.share({ title: k.name + ' · iyigiy', url: location.origin + kombinUrl(k) + location.search }).catch(() => {});
-  loadKombinImage(k, 960).then(s => { $('#hero').style.backgroundImage = `url("${s || ps[0]?.images?.[0] || ''}")`; });
+  if (!heroImg) loadKombinImage(k, 960).then(s => { const src = s || ps[0]?.images?.[0] || ''; if (!src) return;
+    const small = kombinImageUrl(k, 480), srcset = String(k.image || '').startsWith('st:') ? ` srcset="${esc(small)} 480w, ${esc(src)} 960w" sizes="(max-width:860px) 92vw, 45vw"` : '';
+    $('#hero').innerHTML = `<img src="${esc(src)}"${srcset} alt="${esc(kombinAlt(k))}" width="540" height="960">`; });
   $('#add').onclick = () => { const sizes = {}; $$('[data-p]').forEach(s => sizes[s.dataset.p] = s.value); addToCart(k.id, sizes, chosen());
     toast('Sepete eklendi'); $('#add').outerHTML = '<a class="btn" href="/sepet">Sepete git →</a>'; };
   $$('[data-g]').forEach(i => i.onclick = () => { const p = products[i.dataset.g];

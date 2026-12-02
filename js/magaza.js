@@ -40,7 +40,7 @@ async function main() {
   const ss = slug && !body.dataset.nf ? await getDoc(doc(db, 'stores', slug)) : null;
   if (!ss?.exists() || !ss.data().active) { $('#nf').classList.add('on'); body.classList.add('in'); return; }
   const st = ss.data();
-  document.title = st.name + ' · iyigiy';
+  if (!body.dataset.store) document.title = st.name + ' · iyigiy'; // sunucudaki başlık aramaya göre yazıldı
   const first = st.name.split(/\s+/)[0];
   $('#ttl').innerHTML = `${esc(genitive(st.name))} gardırobunda <em>neler var?</em>`;
   $('#role').textContent = (ROLES[st.role] || 'Influencer') + ' · ' + st.name;

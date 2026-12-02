@@ -45,7 +45,8 @@ export const TYPES = {
 export const ROLES = { influencer: 'Influencer', stilist: 'Modacı / stilist' };
 // Kişisel mağaza adresi: iyigiy.com/irem-derici. Site sayfalarıyla çakışan adlar kullanılamaz.
 export const RESERVED_SLUGS = ['index', 'admin', 'hesap', 'sepet', 'kombin', 'kombinler', 'influencer', 'magaza', 'studyo',
-  'css', 'js', 'assets', 'api', 'giris', 'iyigiy', 'yardim', 'iletisim', 'kvkk', 'gizlilik'];
+  'css', 'js', 'assets', 'api', 'giris', 'iyigiy', 'yardim', 'iletisim', 'kvkk', 'gizlilik', 'sayfa', 'icons', 'sitemap', 'robots', 'manifest',
+  'sw', 'offline', 'favicon', 'hakkimizda', 'sss', 'teslimat', 'iade', 'iade-ve-degisim', 'mesafeli-satis', 'kadin', 'erkek'];
 export const slugify = s => String(s || '').toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ş/g, 's')
   .replace(/ö/g, 'o').replace(/ç/g, 'c').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 export const validSlug = s => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(s) && s.length >= 3 && !RESERVED_SLUGS.includes(s);
@@ -141,6 +142,21 @@ export async function loadKombinImage(k, w) {
   try { const s = await getDoc(doc(db, 'kombinImages', id)); return (_imgCache[id] = s.exists() ? s.data().data : ''); }
   catch { return ''; }
 }
+/* Kategori sayfaları (sunucu: functions/ssr.js ile aynı adresler): /kombinler/kadin, /kombinler/ofis, /kombinler/kadin/ofis */
+export const GENDER_NAMES = { kadin: 'Kadın', erkek: 'Erkek' };
+export const categoryUrl = (g, occ) => '/kombinler' + (g ? '/' + g : '') + (occ ? '/' + slugify(occ) : '');
+const lowTr = s => String(s || '').toLocaleLowerCase('tr');
+// Sayfa yolu: iyigiy › Kombinler › Kadın kombinleri › Kadın ofis kombinleri
+export function kombinCrumbs(k) {
+  const list = [['iyigiy', '/'], ['Kombinler', '/kombinler']], g = GENDER_NAMES[k.gender];
+  if (g) list.push([g + ' kombinleri', categoryUrl(k.gender)]);
+  if (g && OCCASIONS.includes(k.occ)) list.push([g + ' ' + lowTr(k.occ) + ' kombinleri', categoryUrl(k.gender, k.occ)]);
+  return list;
+}
+export const crumbsHtml = list => `<nav class="crumbs" aria-label="Sayfa yolu"><ol>${list.map(([n, h], i) =>
+  i === list.length - 1 ? `<li aria-current="page">${esc(n)}</li>` : `<li><a href="${esc(h)}">${esc(n)}</a></li>`).join('')}</ol></nav>`;
+// Görsel arama için açıklayıcı alt metin
+export const kombinAlt = k => [k.name, [GENDER_NAMES[k.gender], OCCASIONS.includes(k.occ) ? lowTr(k.occ) : ''].filter(Boolean).join(' ')].filter(Boolean).join(': ') + ' kombini';
 // Kombinin kalıcı, paylaşılabilir adresi: /kombin/<slug>. Adres henüz yoksa eski biçim sunucuda yönlendirilir.
 export const kombinUrl = k => k?.slug ? '/kombin/' + k.slug : '/kombin?id=' + encodeURIComponent(k?.id || '');
 // Görseli sunucuya gönderir; WebP boyutları ve paylaşım kartı Storage'a yazılır. Dönen 'st:<id>' kombine yazılır.
@@ -289,11 +305,34 @@ export function mountNav(active = '') {
       <a href="/sepet" class="cart ${active === 'cart' ? 'on' : ''}">Sepet <b data-cart-count></b></a>
     </nav>`;
   updateCartBadge();
+  mountFooter().catch(() => {});
   onUser(async u => {
     const a = document.getElementById('navAcc'); if (!a) return;
     const adm = isAdminUser(u) || (u && demoRole(u, await getSettings()) === 'admin');
     if (adm && !document.getElementById('navAdm')) a.insertAdjacentHTML('afterend', '<a href="/admin" id="navAdm">Admin</a>');
   });
+}
+
+/* ---------------- alt bilgi ----------------
+   Sunucuda hazırlanan sayfalarda (kombin, kategoriler) alt bilgi dolu gelir; diğer sayfalarda burada çizilir.
+   Şirket bilgisi (unvan, adres, MERSİS, e-posta, telefon) admin > Ayarlar'dan gelir. */
+export async function mountFooter() {
+  const f = document.getElementById('foot'); if (!f) return;
+  const s = await getSettings(), c = s.company || {};
+  const legal = [c.name, c.address, c.mersis ? 'MERSİS: ' + c.mersis : '', c.email, c.phone].filter(Boolean).map(esc).join(' · ');
+  if (!f.querySelector('.cols')) {
+    const list = items => `<ul>${items.map(([t, h]) => `<li><a href="${h}">${t}</a></li>`).join('')}</ul>`;
+    f.innerHTML = `<div class="cols">
+      <div><p class="fh">Kombinler</p>${list([['Tüm kombinler', '/kombinler'], ['Kadın kombinleri', '/kombinler/kadin'], ['Erkek kombinleri', '/kombinler/erkek']])}</div>
+      <div><p class="fh">Gardırop</p>${list([['Gardırobum', '/'], ['Sepet', '/sepet'], ['Hesabım', '/hesap']])}</div>
+      <div><p class="fh">iyigiy</p>${list([['Hakkımızda', '/hakkimizda'], ['Sıkça sorulan sorular', '/sss'], ['Satış ortaklığı', '/influencer'], ['İletişim', '/iletisim']])}</div>
+      <div><p class="fh">Yardım</p>${list([['Teslimat ve kargo', '/teslimat'], ['İade ve değişim', '/iade-ve-degisim'], ['Gizlilik ve KVKK', '/gizlilik']])}</div>
+    </div><div class="legal"><span>© ${new Date().getFullYear()} iyigiy</span><span data-company></span></div>`;
+  }
+  f.querySelectorAll('[data-company]').forEach(e => { if (legal) e.innerHTML = legal; });
+  // Kurumsal sayfalardaki ayara bağlı değerler: <span data-s="returnFee">, <span data-c="email">
+  document.querySelectorAll('[data-s]').forEach(e => { const v = s[e.dataset.s]; if (v != null) e.textContent = e.dataset.s === 'returnFee' ? tl(v) : v; });
+  document.querySelectorAll('[data-c]').forEach(e => { const v = c[e.dataset.c]; if (v) { e.textContent = v; if (e.tagName === 'A') e.href = (e.dataset.c === 'email' ? 'mailto:' : 'tel:') + v.replace(/\s/g, ''); e.closest('[hidden]')?.removeAttribute('hidden'); } });
 }
 
 /* ---------------- demo hesaplar ----------------

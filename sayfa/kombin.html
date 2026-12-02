@@ -21,7 +21,9 @@
 <style>
 .kd{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:clamp(24px,4vw,60px);align-items:start}
 @media (max-width:860px){.kd{grid-template-columns:1fr}}
-.kd .hero{aspect-ratio:9/16;max-height:82vh;max-height:82svh;border-radius:16px;background:#1c1a17 center/cover no-repeat;position:sticky;top:90px;border:1px solid var(--line2)}
+.kd .hero{aspect-ratio:9/16;max-height:82vh;max-height:82svh;border-radius:16px;background:#1c1a17 center/cover no-repeat;position:sticky;top:90px;border:1px solid var(--line2);overflow:hidden}
+.kd .hero img{width:100%;height:100%;object-fit:cover;display:block}
+#rel{padding-top:0}#rel:empty{display:none}
 @media (max-width:860px){.kd .hero{position:static;max-height:64vh;max-height:64svh;margin:0 auto;width:min(100%,calc(64vh * 9 / 16));width:min(100%,calc(64svh * 9 / 16))}
   /* Telefonda fiyat ve "sepete ekle" ekranın altında sabit */
   .buybar{position:sticky;bottom:0;z-index:5;margin:26px calc(-1 * max(16px,env(safe-area-inset-left))) 0!important;padding:12px max(16px,env(safe-area-inset-left)) calc(12px + env(safe-area-inset-bottom));
@@ -41,6 +43,8 @@
 <body>
 <div id="nav"></div>
 <main class="wrap" id="root"><!--ssr--><div class="spin"></div><!--/ssr--></main>
+<section class="wrap" id="rel" aria-label="Benzer kombinler"><!--rel--><!--/rel--></section>
+<footer id="foot"><!--foot--><!--/foot--></footer>
 <div class="modal" id="modal"><div class="box" style="width:min(1000px,100%)"><button class="x" onclick="document.getElementById('modal').classList.remove('on')">✕</button><div id="mbody"></div></div></div>
 <script type="module" src="/js/kombin.js"></script>
 </body>

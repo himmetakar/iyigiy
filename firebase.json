@@ -69,6 +69,13 @@
         }
       },
       {
+        "source": "/kombinler/**",
+        "function": {
+          "functionId": "ssr",
+          "region": "europe-west3"
+        }
+      },
+      {
         "source": "/*",
         "function": {
           "functionId": "ssr",

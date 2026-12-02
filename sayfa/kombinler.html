@@ -31,8 +31,9 @@
 <body>
 <div id="nav"></div>
 <main class="wrap">
-  <div class="between"><div><div class="lab">Katalog</div><h1 style="margin-top:8px">Tüm kombinler</h1></div>
+  <div class="between"><div><!--lhead--><div class="lab">Katalog</div><h1 style="margin-top:8px">Hazır kombinler</h1><!--/lhead--></div>
     <div class="tools"><button class="btn sm ghost" id="ftg" aria-expanded="false" aria-controls="flt">Filtrele</button><select class="in" id="sort" style="max-width:220px" aria-label="Sıralama"><option value="rec">Size önerilen</option><option value="new">En yeni</option><option value="asc">Fiyat: artan</option><option value="desc">Fiyat: azalan</option></select></div></div>
+  <!--cats--><!--/cats-->
   <div class="lay" style="margin-top:28px">
     <aside class="filters" id="flt">
       <div><div class="lab" style="margin-bottom:10px">Kimin için</div><div class="chips" id="fg"><button class="chip" data-v="kadin">Kadın</button><button class="chip" data-v="erkek">Erkek</button></div></div>
@@ -43,7 +44,9 @@
     </aside>
     <section><p class="muted" id="cnt" style="font-size:13px;margin-bottom:14px"></p><div class="grid g3" id="list"><!--ssr--><div class="spin"></div><!--/ssr--></div></section>
   </div>
+  <!--intro--><!--/intro-->
 </main>
+<footer id="foot"><!--foot--><!--/foot--></footer>
 <script type="module" src="/js/kombinler.js"></script>
 </body>
 </html>

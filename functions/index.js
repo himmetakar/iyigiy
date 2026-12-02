@@ -20,7 +20,7 @@ const { defineSecret } = require('firebase-functions/params');
 const logger = require('firebase-functions/logger');
 const sharp = require('sharp');
 const { publishKombinImage, deleteKombinImage, saveTryonResult, readFile, deleteFile, toBuffer } = require('./images');
-const { ssr, ensureSlug } = require('./ssr');
+const { ssr, ensureSlug, siteUrl, kombinCategoryPaths } = require('./ssr');
 
 initializeApp();
 const db = getFirestore();
@@ -282,11 +282,30 @@ exports.kombinWritten = onDocumentWritten('kombins/{id}', async event => {
   const a = event.data?.after?.exists ? event.data.after.data() : null;
   const oldImg = b?.image?.startsWith('st:') ? b.image.slice(3) : null;
   if (oldImg && a?.image !== b.image) await deleteKombinImage(oldImg);
-  if (a && ['yayinda', 'magaza'].includes(a.status) && !a.slug) {
+  const pub = x => x && ['yayinda', 'magaza'].includes(x.status);
+  if (pub(a) && !a.slug) {
     const slug = await ensureSlug(event.data.after.ref, a);
     logger.info('kombin adresi', { id: event.params.id, slug });
+    return; // slug yazımı bu tetikleyiciyi yeniden çalıştırır; bildirim o turda gider
   }
+  // Yeni yayına çıkan ya da yayından kalkan kombini Bing/Yandex'e hemen bildir (IndexNow). Google sitemap'i okur.
+  const changed = pub(a) !== pub(b) || (pub(a) && (a.slug !== b?.slug || a.image !== b?.image || a.name !== b?.name || a.desc !== b?.desc));
+  const k = a || b;
+  if (changed && k?.slug) await indexNow(['/kombin/' + k.slug, ...kombinCategoryPaths(k)]);
 });
+
+/* ---------------- IndexNow: Bing, Yandex, Seznam, Naver ----------------
+   Anahtar dosyası Hosting kökünde: /f65677f42b45a90eae7bfd89db2a6e86.txt */
+const INDEXNOW_KEY = 'f65677f42b45a90eae7bfd89db2a6e86';
+async function indexNow(paths) {
+  try {
+    const site = await siteUrl(), host = new URL(site).host;
+    const r = await fetch('https://api.indexnow.org/indexnow', { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({ host, key: INDEXNOW_KEY, keyLocation: site + '/' + INDEXNOW_KEY + '.txt', urlList: [...new Set(paths)].map(p => site + p) }),
+      signal: AbortSignal.timeout(8000) });
+    logger.info('IndexNow', { status: r.status, n: paths.length });
+  } catch (e) { logger.warn('IndexNow gönderilemedi', e.message); }
+}
 
 /* ---------------- sunucuda oluşturulan sayfalar ---------------- */
 exports.ssr = onRequest({ memory: '512MiB', timeoutSeconds: 30, concurrency: 40, maxInstances: 10, invoker: 'public' }, ssr);
