@@ -1,7 +1,7 @@
 // Kişisel mağaza sayfası: iyigiy.com/<slug>
 // Üstte kişinin gardırobu (ana sayfadaki askılığın aynısı), altta kombin detayı.
 // Bu sayfaya gelen ziyaretçinin tüm alışverişi sayfanın sahibine referanslanır.
-import { db, fs, localProfile, sizeIndex, updateCartBadge, recordRef, ROLES, esc } from './app.js';
+import { db, fs, localProfile, sizeIndex, updateCartBadge, recordRef, ROLES, esc, kombinUrl } from './app.js';
 import { toWardrobeItems, hangWardrobe } from './wardrobe.js';
 const { doc, getDoc, getDocs, collection, query, where } = fs;
 const $ = s => document.querySelector(s);
@@ -33,10 +33,11 @@ function socialUrl(k, v) {
   return 'https://' + v.replace(/^\/+/, '');
 }
 
-const slug = decodeURIComponent(new URLSearchParams(location.search).get('s') || location.pathname.split('/').filter(Boolean)[0] || '').toLowerCase();
+// Sunucu (functions/ssr.js) mağaza adını <body data-store>, bulunamayan sayfayı <body data-nf> ile bildirir.
+const slug = decodeURIComponent(body.dataset.store || new URLSearchParams(location.search).get('s') || location.pathname.split('/').filter(Boolean)[0] || '').toLowerCase();
 
 async function main() {
-  const ss = slug ? await getDoc(doc(db, 'stores', slug)) : null;
+  const ss = slug && !body.dataset.nf ? await getDoc(doc(db, 'stores', slug)) : null;
   if (!ss?.exists() || !ss.data().active) { $('#nf').classList.add('on'); body.classList.add('in'); return; }
   const st = ss.data();
   document.title = st.name + ' · iyigiy';
@@ -72,6 +73,9 @@ async function main() {
   const products = {};
   await Promise.all(ids.map(id => getDoc(doc(db, 'products', id)).then(s => { if (s.exists()) products[id] = { id, ...s.data() }; })));
   const list = toWardrobeItems(kombins.filter(k => (k.productIds || []).every(id => products[id])), products);
+  // Hakkında panelinde kombinlerin adresleri (sunucudaki listeyle aynı)
+  const pub = kombins.filter(k => k.slug);
+  if (pub.length) $('#atx').insertAdjacentHTML('beforeend', `<div class="kl"><div class="lab">Gardıroptaki kombinler</div><ul>${pub.map(k => `<li><a href="${esc(kombinUrl(k))}">${esc(k.name)}</a></li>`).join('')}</ul></div>`);
   if (!list.length) $('#hintT').textContent = `${first} gardırobunu hazırlıyor. Yakında yeni kombinler asılacak.`;
   const prof = localProfile();
   hangWardrobe(list, { bag: innerWidth < 860 ? .48 : .5, sizeIdx: () => sizeIndex(prof.h, prof.k) });

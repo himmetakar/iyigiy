@@ -63,10 +63,11 @@ service cloud.firestore {
                         && request.resource.data.tryon in ['yok', 'bekliyor', resource.data.tryon]);
       allow delete: if isAdmin() || (signedIn() && resource.data.ownerUid == me() && resource.data.status != 'yayinda');
     }
+    // ESKİ: base64 görseller. Görseller artık Cloud Storage'da (storage.rules); bu koleksiyon taşıma sonrası
+    // yalnızca yedek olarak durur. Onay bekleyen giydirme sonuçları kişinin kendisini gösterebildiği için herkese kapalı.
     match /kombinImages/{id} {
-      allow read: if true;
-      allow create: if isAdmin() || (activePartner() && request.resource.data.ownerUid == me());
-      allow update: if isAdmin();
+      allow read, update: if isAdmin();
+      allow create: if false;
       allow delete: if isAdmin() || (signedIn() && resource.data.ownerUid == me());
     }
 

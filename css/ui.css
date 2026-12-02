@@ -126,3 +126,39 @@ select.in option{background:var(--bg2)}
 .bars .b:hover::after{content:attr(data-t);position:absolute;bottom:100%;left:50%;transform:translateX(-50%);white-space:nowrap;background:var(--bg3);border:1px solid var(--line);padding:4px 8px;border-radius:6px;font-size:11px;margin-bottom:6px}
 .bars-x{display:flex;gap:4px;font-size:10px;color:var(--mute);margin-top:6px}
 .bars-x span{flex:1;text-align:center}
+
+/* ============ mobil (iPhone Safari, Android Chrome) ============
+   - Çentik/ada ve ana ekran çubuğu: safe-area boşlukları (viewport-fit=cover ile)
+   - 100vh yerine görünür yükseklik (svh/dvh): Safari araç çubuğu içeriği kesmesin
+   - iOS, 16 pikselden küçük yazı alanına dokununca sayfayı yakınlaştırır: dokunmatikte 16px
+   - Dokunma hedefleri en az 44px */
+body{min-height:100vh;min-height:100dvh}
+#nav{padding-top:max(16px,env(safe-area-inset-top));padding-left:max(clamp(16px,3vw,40px),env(safe-area-inset-left));padding-right:max(clamp(16px,3vw,40px),env(safe-area-inset-right))}
+.wrap{padding-left:max(clamp(16px,3vw,40px),env(safe-area-inset-left));padding-right:max(clamp(16px,3vw,40px),env(safe-area-inset-right));padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+#toast{bottom:calc(28px + env(safe-area-inset-bottom))}
+.modal{padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
+.modal .box{max-height:92vh;max-height:92dvh}
+#nav .links{min-width:0}
+#nav .links a{white-space:nowrap}
+#nav .links .sh{display:none}
+@media (max-width:640px){
+  #nav{gap:12px}
+  #nav .links{gap:14px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+  #nav .links::-webkit-scrollbar{display:none}
+  #nav .links a{padding:12px 0}
+  #nav .links .lg,#nav .links .home{display:none}#nav .links .sh{display:inline}
+  .modal{align-items:flex-end;padding:0}
+  .modal .box{border-radius:18px 18px 0 0;width:100%;max-height:94dvh;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+}
+@media (pointer:coarse){
+  .in,select.in,textarea.in,input[type=text],input[type=email],input[type=password],input[type=number],input[type=tel],input[type=search],input[type=url],textarea,select{font-size:16px}
+  .btn{min-height:46px}.btn.sm{min-height:40px;padding:10px 16px}
+  .chip{min-height:40px}
+  .modal .x{width:44px;height:44px}
+  .tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
+  .tabs button{white-space:nowrap;min-height:44px}
+  .check input{width:20px;height:20px;margin-top:0;flex:none}
+  .kcard:hover{transform:none}
+}
+/* Demo menüsü: üst menü telefonda kaydırılabilir olduğu için açılır liste ekrana sabitlenir (kesilmesin). */
+@media (max-width:640px){#nav .demo-p{position:fixed;right:max(12px,env(safe-area-inset-right));left:auto;top:calc(max(16px,env(safe-area-inset-top)) + 52px);min-width:240px}}

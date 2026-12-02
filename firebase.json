@@ -1,10 +1,21 @@
 {
   "functions": [
-    { "source": "functions", "codebase": "default", "ignore": ["node_modules", ".git", "*.log"] }
+    {
+      "source": "functions",
+      "codebase": "default",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "*.log"
+      ]
+    }
   ],
   "firestore": {
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
+  },
+  "storage": {
+    "rules": "storage.rules"
   },
   "hosting": {
     "public": ".",
@@ -13,6 +24,7 @@
       ".firebaserc",
       "firestore.rules",
       "firestore.indexes.json",
+      "storage.rules",
       "key.txt",
       "**/.*",
       ".git/**",
@@ -22,15 +34,120 @@
       "functions/**",
       "docs/**",
       "assets/gen/**",
-      ".claude/**"
+      ".claude/**",
+      "*.md"
     ],
     "cleanUrls": true,
+    "trailingSlash": false,
     "rewrites": [
-      { "source": "/*", "destination": "/magaza.html" }
+      {
+        "source": "/sitemap.xml",
+        "function": {
+          "functionId": "ssr",
+          "region": "europe-west3"
+        }
+      },
+      {
+        "source": "/kombin",
+        "function": {
+          "functionId": "ssr",
+          "region": "europe-west3"
+        }
+      },
+      {
+        "source": "/kombin/**",
+        "function": {
+          "functionId": "ssr",
+          "region": "europe-west3"
+        }
+      },
+      {
+        "source": "/kombinler",
+        "function": {
+          "functionId": "ssr",
+          "region": "europe-west3"
+        }
+      },
+      {
+        "source": "/*",
+        "function": {
+          "functionId": "ssr",
+          "region": "europe-west3"
+        }
+      }
     ],
     "headers": [
-      { "source": "**/*.@(jpg|png|webp)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }] },
-      { "source": "**/*.@(js|css|html)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+      {
+        "source": "**/*.@(jpg|jpeg|png|webp|svg|ico)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=86400, stale-while-revalidate=604800"
+          }
+        ]
+      },
+      {
+        "source": "**/*.@(js|css|html)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/sw.js",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          },
+          {
+            "key": "Service-Worker-Allowed",
+            "value": "/"
+          }
+        ]
+      },
+      {
+        "source": "/manifest.webmanifest",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/manifest+json"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=86400"
+          }
+        ]
+      },
+      {
+        "source": "/@(admin|hesap|sepet|influencer|studyo|offline)?(.html)",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex"
+          }
+        ]
+      },
+      {
+        "source": "/sayfa/**",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex"
+          }
+        ]
+      },
+      {
+        "source": "/robots.txt",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=3600"
+          }
+        ]
+      }
     ]
   }
 }

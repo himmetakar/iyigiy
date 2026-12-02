@@ -14,11 +14,13 @@
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { onDocumentWritten, onDocumentCreated } = require('firebase-functions/v2/firestore');
-const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const { defineSecret } = require('firebase-functions/params');
 const logger = require('firebase-functions/logger');
 const sharp = require('sharp');
+const { publishKombinImage, deleteKombinImage, saveTryonResult, readFile, deleteFile, toBuffer } = require('./images');
+const { ssr, ensureSlug } = require('./ssr');
 
 initializeApp();
 const db = getFirestore();
@@ -46,12 +48,18 @@ async function loadImage(src) {
   const out = await sharp(buf).rotate().resize({ width: 1024, height: 1024, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 86 }).toBuffer();
   return { mimeType: 'image/jpeg', data: out.toString('base64') };
 }
-// Firestore belge sınırı (1 MB) için çıktıyı küçültür.
-async function toStoredDataUrl(b64) {
-  let q = 84, out;
-  do { out = await sharp(Buffer.from(b64, 'base64')).resize({ width: 900, withoutEnlargement: true }).jpeg({ quality: q, mozjpeg: true }).toBuffer(); q -= 8; }
-  while (out.length > 700000 && q > 50);
-  return 'data:image/jpeg;base64,' + out.toString('base64');
+// Giydirme sonucu: yeni sonuçlar Storage yolu ('tryon/...'), eski sonuçlar kombinImages belge kimliği.
+const isStoragePath = r => typeof r === 'string' && r.startsWith('tryon/');
+async function dropTryonResult(r) {
+  if (!r || r.startsWith('st:')) return; // st: = yayındaki vitrin görseli, silinmez
+  if (isStoragePath(r)) await deleteFile(r);
+  else await db.doc('kombinImages/' + r).delete().catch(() => {});
+}
+async function tryonResultBuffer(r) {
+  if (isStoragePath(r)) return readFile(r);
+  const s = await db.doc('kombinImages/' + r).get();
+  if (!s.exists) throw new Error('Görsel bulunamadı');
+  return toBuffer(s.data().data);
 }
 
 /* Influencer'ın seçebildiği manken ve çekim özellikleri (js/bodyphoto.js ile aynı anahtarlar). */
@@ -131,13 +139,12 @@ exports.tryonGenerate = onDocumentWritten(
       const opts = { subject: self ? 'self' : 'model', gender: k.gender, look: o.look, age: o.age, build: o.build, pose: o.pose, scene: o.scene,
         body: self ? await loadImage(bs.data().data) : null };
       const out = await generate(GEMINI_KEY.value().trim(), model, opts, ps);
-      const data = await toStoredDataUrl(out);
-      const imgRef = db.collection('kombinImages').doc(`${t.kombinId}-tryon-${Date.now().toString(36)}`);
-      await imgRef.set({ data, kombinId: t.kombinId, ownerUid: t.uid, kind: 'giydirme', model, createdAt: FieldValue.serverTimestamp() });
+      // Onay bekleyen sonuç gizli klasöre yazılır; yalnızca sahibi ve admin görür (storage.rules).
+      const path = await saveTryonResult(t.uid, t.kombinId, Buffer.from(out, 'base64'));
       const old = (await ref.get()).data()?.resultImage;
-      await ref.update({ status: 'onay', resultImage: imgRef.id, generatedAt: FieldValue.serverTimestamp() });
+      await ref.update({ status: 'onay', resultImage: path, model, generatedAt: FieldValue.serverTimestamp() });
       await kRef.update({ tryon: 'onay' });
-      if (old && old !== imgRef.id) await db.doc('kombinImages/' + old).delete().catch(() => {});
+      if (old && old !== path) await dropTryonResult(old);
       logger.info('giydirme hazır', { kombin: t.kombinId, model });
     } catch (e) {
       logger.error('giydirme üretilemedi', { kombin: t.kombinId, err: e.message });
@@ -176,11 +183,13 @@ exports.tryonDecide = onCall({ cors: true }, async req => {
   // 2. adım: iyigiy ekibi onaylar; kombin bu görselle yayına çıkar.
   if (action === 'approve') {
     if (t.status !== 'kontrol' || !t.resultImage) throw new HttpsError('failed-precondition', 'Onaylanacak görsel yok');
-    const old = k.image?.startsWith('img:') ? k.image.slice(4) : null;
+    // Onaylanan görsel herkese açık WebP boyutlarına ve paylaşım kartına dönüştürülür.
+    // Eski vitrin görseli kombinWritten tetikleyicisinde silinir.
+    const id = await publishKombinImage(await tryonResultBuffer(t.resultImage), { kombinId, kind: 'giydirme' });
     // Giydirilen taslak kombin bu anda sahibinin gardırobunda yayına çıkar.
-    await kRef.update({ image: 'img:' + t.resultImage, tryon: 'hazir', ...(k.status === 'taslak' ? { status: 'magaza' } : {}), updatedAt: FieldValue.serverTimestamp() });
-    await ref.update({ status: 'tamam', doneAt: FieldValue.serverTimestamp(), reviewedAt: FieldValue.serverTimestamp() });
-    if (old && old !== t.resultImage) await db.doc('kombinImages/' + old).delete().catch(() => {});
+    await kRef.update({ image: 'st:' + id, tryon: 'hazir', ...(k.status === 'taslak' ? { status: 'magaza' } : {}), updatedAt: FieldValue.serverTimestamp() });
+    await ref.update({ status: 'tamam', resultImage: 'st:' + id, doneAt: FieldValue.serverTimestamp(), reviewedAt: FieldValue.serverTimestamp() });
+    await dropTryonResult(t.resultImage);
     return { ok: true };
   }
   if (action === 'retry') {
@@ -195,7 +204,7 @@ exports.tryonDecide = onCall({ cors: true }, async req => {
     return { ok: true };
   }
   // cancel
-  if (t.resultImage && t.status !== 'tamam') await db.doc('kombinImages/' + t.resultImage).delete().catch(() => {});
+  if (t.resultImage && t.status !== 'tamam') await dropTryonResult(t.resultImage);
   await ref.delete();
   if (k.tryon !== 'hazir') await kRef.update({ tryon: 'yok' });
   return { ok: true };
@@ -230,8 +239,7 @@ exports.quotaGuard = onDocumentCreated('kombins/{id}', async event => {
   const count = (await db.collection('kombins').where('ownerUid', '==', k.ownerUid).count().get()).data().count;
   if (count <= limit) return;
   logger.warn('kombin hakkı aşıldı, silindi', { uid: k.ownerUid, count, limit });
-  await event.data.ref.delete();
-  if (k.image?.startsWith('img:')) await db.doc('kombinImages/' + k.image.slice(4)).delete().catch(() => {});
+  await event.data.ref.delete(); // görseli kombinWritten siler
 });
 // Admin: tüm influencerların hakkını yeniden hesaplar (geçmiş satışlar için).
 exports.quotaSyncAll = onCall({ cors: true }, async req => {
@@ -241,3 +249,45 @@ exports.quotaSyncAll = onCall({ cors: true }, async req => {
   for (const d of inf.docs) out.push(await syncQuota(d.id));
   return { updated: out.length, list: out };
 });
+
+/* ---------------- kombin görseli kaydet ----------------
+   Admin paneli (Gemini görseli) ve stüdyo (parça kolajı) görseli buraya gönderir; görsel doğrudan
+   Cloud Storage'a WebP (480/960) ve paylaşım kartı (og.jpg) olarak yazılır. Dönen 'st:<id>' kombin belgesine yazılır. */
+exports.kombinImageSave = onCall({ cors: true, memory: '1GiB', timeoutSeconds: 120 }, async req => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Giriş gerekli');
+  const { kombinId, data, kind } = req.data || {};
+  if (typeof kombinId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(kombinId)) throw new HttpsError('invalid-argument', 'Geçersiz kombin');
+  if (typeof data !== 'string' || data.length > 9e6) throw new HttpsError('invalid-argument', 'Görsel çok büyük ya da geçersiz');
+  const isAdmin = req.auth.token.email_verified === true && ADMIN_EMAILS.includes(req.auth.token.email);
+  if (!isAdmin) {
+    const [inf, ks] = await Promise.all([db.doc('influencers/' + uid).get(), db.doc('kombins/' + kombinId).get()]);
+    if (inf.data()?.status !== 'aktif') throw new HttpsError('permission-denied', 'Yalnızca onaylı iş ortakları');
+    if (ks.exists && ks.data().ownerUid !== uid) throw new HttpsError('permission-denied', 'Bu kombin size ait değil');
+  }
+  try {
+    const id = await publishKombinImage(data, { kombinId, kind: isAdmin ? (kind || 'admin') : 'kolaj' });
+    return { image: 'st:' + id };
+  } catch (e) {
+    logger.error('görsel kaydedilemedi', { kombinId, err: e.message });
+    throw new HttpsError('internal', 'Görsel kaydedilemedi: ' + e.message);
+  }
+});
+
+/* ---------------- kombin değişince ----------------
+   - Yayına çıkan kombine kalıcı, okunabilir adres (slug) verir: /kombin/<slug>
+   - Vitrin görseli değişen ya da silinen kombinin eski Storage görselini siler. */
+exports.kombinWritten = onDocumentWritten('kombins/{id}', async event => {
+  const b = event.data?.before?.exists ? event.data.before.data() : null;
+  const a = event.data?.after?.exists ? event.data.after.data() : null;
+  const oldImg = b?.image?.startsWith('st:') ? b.image.slice(3) : null;
+  if (oldImg && a?.image !== b.image) await deleteKombinImage(oldImg);
+  if (a && ['yayinda', 'magaza'].includes(a.status) && !a.slug) {
+    const slug = await ensureSlug(event.data.after.ref, a);
+    logger.info('kombin adresi', { id: event.params.id, slug });
+  }
+});
+
+/* ---------------- sunucuda oluşturulan sayfalar ---------------- */
+exports.ssr = onRequest({ memory: '512MiB', timeoutSeconds: 30, concurrency: 40, maxInstances: 10, invoker: 'public' }, ssr);
+

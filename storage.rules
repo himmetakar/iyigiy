@@ -1,0 +1,33 @@
+rules_version = '2';
+// iyigiy Cloud Storage kuralları
+// Görselleri Cloud Functions yazar (yönetici SDK'sı kurallara takılmaz). Tarayıcıdan yazma kapalı,
+// yalnızca admin gerektiğinde kombin görseli yükleyebilir.
+// Influencer boydan fotoğrafları Storage'a hiç konmaz (Firestore bodyPhotos, yalnızca sahibi ve admin).
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['himmet.akarr@gmail.com', 'himmettakarr@gmail.com'];
+    }
+
+    // Yayındaki kombin görselleri (WebP boyutları ve paylaşım kartı): herkes okur.
+    match /k/{id}/{file} {
+      allow read: if true;
+      allow write: if isAdmin()
+                   && request.resource.size < 5 * 1024 * 1024
+                   && request.resource.contentType.matches('image/(webp|jpeg|png)');
+    }
+
+    // Onay bekleyen giydirme sonucu (kişinin kendisi olabilir): yalnızca sahibi ve admin görür.
+    match /tryon/{uid}/{file} {
+      allow read: if (request.auth != null && request.auth.uid == uid) || isAdmin();
+      allow write: if false;
+    }
+
+    // Diğer her şey kapalı.
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}

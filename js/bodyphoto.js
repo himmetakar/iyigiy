@@ -3,7 +3,7 @@
 // tryonGenerate) üretilir, anahtar Secret Manager'dadır.
 // Yayın akışı: üretildi (onay) → influencer ürünleri kontrol edip gönderir (kontrol) → iyigiy ekibi onaylar (tamam).
 // Boydan fotoğraf yalnızca sahibine ve admine görünür (firestore.rules: bodyPhotos), sahibi her an siler.
-import { db, fs, fbApp, compressImage, esc, toast } from './app.js';
+import { db, fs, fbApp, compressImage, tryonImageUrl, esc, toast } from './app.js';
 import { onSnapshot } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-functions.js';
 const { doc, getDoc, setDoc, deleteDoc, updateDoc, serverTimestamp } = fs;
@@ -77,7 +77,7 @@ export function tryonPanel(el, kombinId, onState = () => {}) {
     const t = s.exists() ? s.data() : null, st = t?.status || 'yok';
     if (st === last) return; const prev = last; last = st;
     const act = (a, label, cls = '') => `<button class="btn sm ${cls}" data-ta="${a}">${label}</button>`;
-    const img = async () => { const im = t.resultImage ? await getDoc(doc(db, 'kombinImages', t.resultImage)).catch(() => null) : null; return im?.exists() ? im.data().data : ''; };
+    const img = () => tryonImageUrl(t.resultImage);
     const who = t?.subject === 'model' ? 'manken üzerinde' : 'sizin üzerinizde';
     if (st === 'yok') el.innerHTML = '';
     else if (st === 'bekliyor' || st === 'uretiliyor') el.innerHTML = `<div class="tp wait"><i class="spin" style="margin:0;width:20px;height:20px"></i><div><b>Kombininiz ${who} giydiriliyor</b><span>Genellikle 30-90 saniye sürer. Sayfadan ayrılabilirsiniz; hazır olunca burada kontrolünüze sunulur.</span></div></div>`;

@@ -1,9 +1,18 @@
-// Kombin detay sayfası (paylaşılabilir link)
-import { db, fs, mountNav, loadKombinImage, kombinTotal, addToCart, localProfile, recommendSize, pairingText, WORLDS, tl, esc, toast, $, $$ } from './app.js';
-const { doc, getDoc } = fs;
+// Kombin detay sayfası (paylaşılabilir link): /kombin/<slug>
+// Sayfa sunucuda (functions/ssr.js) başlık, önizleme etiketleri ve içerikle hazırlanır; bu dosya etkileşimi ekler.
+import { db, fs, mountNav, loadKombinImage, kombinUrl, kombinTotal, addToCart, localProfile, recommendSize, pairingText, WORLDS, tl, esc, toast, $, $$ } from './app.js';
+const { doc, getDoc, getDocs, collection, query, where, limit } = fs;
 mountNav('list');
 const root = $('#root');
-const id = new URLSearchParams(location.search).get('id');
+// Kombin kimliği: sunucu <body data-kid> ile verir; yerel önizlemede adresteki slug ya da ?id= ile bulunur.
+async function kombinId() {
+  if (document.body.dataset.kid) return document.body.dataset.kid;
+  const q = new URLSearchParams(location.search).get('id'); if (q) return q;
+  const slug = decodeURIComponent((location.pathname.match(/^\/kombin\/([^/]+)/) || [])[1] || '');
+  if (!slug) return null;
+  const r = await getDocs(query(collection(db, 'kombins'), where('slug', '==', slug), where('status', 'in', ['yayinda', 'magaza']), limit(1)));
+  return r.docs[0]?.id || null;
+}
 const prof = localProfile();
 
 const sizeSel = p => p.sizes?.length > 1
@@ -11,6 +20,7 @@ const sizeSel = p => p.sizes?.length > 1
   : `<select class="in" data-p="${p.id}"><option>${esc(p.sizes?.[0] || 'Tek beden')}</option></select>`;
 
 try {
+  const id = await kombinId();
   const ks = await getDoc(doc(db, 'kombins', id || '-'));
   if (!ks.exists()) throw new Error('yok');
   const k = { id: ks.id, ...ks.data() };
@@ -20,7 +30,7 @@ try {
   const base = kombinTotal(k, products);
   document.title = 'iyigiy · ' + k.name;
   root.innerHTML = `<div class="kd"><div class="hero" id="hero"></div><div>
-    <a class="link" href="/kombinler" style="font-size:13px">← Tüm kombinler</a>
+    <div class="between"><a class="link" href="/kombinler" style="font-size:13px">← Tüm kombinler</a></div>
     <div class="lab" style="margin-top:22px">${WORLDS[k.world]} · ${esc(k.occ || '')}</div><h1 style="margin:10px 0 14px">${esc(k.name)}</h1>
     <p class="muted" style="line-height:1.7;max-width:560px">${esc(k.desc || '')}</p>
     <div class="pcs">${ps.map(p => `<div class="pc"><img src="${esc(p.images?.[0] || '')}" data-g="${p.id}" alt="${esc(p.name)}"><div><b>${esc(p.name)}</b><div class="muted" style="font-size:13px;margin-top:4px">${tl(p.price)}</div>
@@ -30,13 +40,14 @@ try {
       <div class="pcs" style="margin-top:12px">${ex.map(p => `<div class="pc"><img src="${esc(p.images?.[0] || '')}" data-g="${p.id}" alt="${esc(p.name)}"><div><b>${esc(p.name)}</b><div class="muted" style="font-size:13px;margin-top:4px">+${tl(p.price)}</div>
         <label class="check" style="margin-top:8px"><input type="checkbox" data-x="${p.id}"> Kombine ekle</label></div>${sizeSel(p)}</div>`).join('')}</div></div>` : ''}
     <div class="seal"><i></i><span>Markalar mühürlü. Ödeme adımında, siparişi onaylamadan önce açıklanır.</span></div>
-    <div class="between" style="margin-top:26px"><div><b class="serif" style="font-size:34px;color:var(--gold2)" id="tot">${tl(base)}</b><div class="muted" style="font-size:12px" id="totx"></div></div><button class="btn" id="add">Kombini sepete ekle</button></div>
+    <div class="between buybar" style="margin-top:26px"><div><b class="serif" style="font-size:34px;color:var(--gold2)" id="tot">${tl(base)}</b><div class="muted" style="font-size:12px" id="totx"></div></div><button class="btn" id="add">Kombini sepete ekle</button></div>
     <p class="muted" style="font-size:12.5px;margin-top:14px">Her ay 1 iade ya da beden değişimi ücretsiz.</p></div></div>`;
   const chosen = () => $$('[data-x]').filter(c => c.checked).map(c => c.dataset.x);
   const upd = () => { const xs = chosen(), add = xs.reduce((s, i) => s + (+products[i].price || 0), 0);
     $('#tot').textContent = tl(base + add); $('#totx').textContent = xs.length ? `Kombin ${tl(base)} + eşlik eden ${tl(add)}` : ''; };
   $$('[data-x]').forEach(c => c.onchange = upd);
-  loadKombinImage(k).then(s => { $('#hero').style.backgroundImage = `url("${s || ps[0]?.images?.[0] || ''}")`; });
+  if ($('#share')) $('#share').onclick = () => navigator.share({ title: k.name + ' · iyigiy', url: location.origin + kombinUrl(k) + location.search }).catch(() => {});
+  loadKombinImage(k, 960).then(s => { $('#hero').style.backgroundImage = `url("${s || ps[0]?.images?.[0] || ''}")`; });
   $('#add').onclick = () => { const sizes = {}; $$('[data-p]').forEach(s => sizes[s.dataset.p] = s.value); addToCart(k.id, sizes, chosen());
     toast('Sepete eklendi'); $('#add').outerHTML = '<a class="btn" href="/sepet">Sepete git →</a>'; };
   $$('[data-g]').forEach(i => i.onclick = () => { const p = products[i.dataset.g];

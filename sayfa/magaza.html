@@ -3,7 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>iyigiy</title>
+<meta name="theme-color" content="#0b0a09">
+<meta name="color-scheme" content="dark">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="iyigiy">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!--seo--><title>iyigiy</title>
+<meta name="robots" content="noindex"><!--/seo-->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
@@ -30,7 +41,7 @@ body.in:not([data-s=rail]) #head{opacity:0;transition:opacity .4s}
 #head .who span{font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--gold);font-weight:500}
 #head h1{font-family:var(--serif);font-weight:400;font-size:clamp(26px,3.3vw,46px);letter-spacing:-.01em;line-height:1.08;margin-top:14px;
   text-shadow:0 4px 30px rgba(0,0,0,.8)}
-@media (max-width:860px){#allBtn{display:none}#head{top:calc(max(18px,env(safe-area-inset-top)) + 62px)}#head h1{font-size:24px;margin-top:10px}#head .av{width:28px;height:28px}}
+@media (max-width:860px){#allBtn{display:none}#head{top:calc(max(18px,env(safe-area-inset-top)) + 78px)}#head h1{font-size:24px;margin-top:10px}#head .av{width:28px;height:28px}}
 
 /* hakkında paneli */
 #about{position:fixed;inset:0;z-index:70;display:flex;justify-content:flex-end;background:rgba(0,0,0,.55);backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:opacity .4s}
@@ -41,13 +52,16 @@ body.in:not([data-s=rail]) #head{opacity:0;transition:opacity .4s}
 #about .ph{aspect-ratio:4/5;background:#1c1a17 center/cover;position:relative;flex:none}
 #about .ph::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 55%,var(--bg2))}
 #about .ph.none{aspect-ratio:auto;height:110px}
-#about .tx{padding:0 clamp(22px,4vw,36px) 40px;margin-top:-40px;position:relative}
+#about .tx{padding:0 clamp(22px,4vw,36px) calc(40px + env(safe-area-inset-bottom));margin-top:-40px;position:relative}
 #about h2{font-family:var(--serif);font-weight:400;font-size:38px;line-height:1.05;margin-top:10px}
 #about p{color:var(--soft);font-size:15px;line-height:1.75;margin-top:18px;white-space:pre-line;user-select:text}
 #about .soc{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}
 #about .soc a{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:99px;padding:10px 16px;font-size:13px;color:var(--paper);text-decoration:none;transition:.25s}
 #about .soc a:hover{border-color:var(--gold);color:var(--gold2)}
 #about .soc svg{width:15px;height:15px;fill:var(--gold2)}
+#about .kl{margin-top:26px}#about .kl ul{list-style:none;margin-top:10px;display:grid;gap:2px}
+#about .kl a{display:block;padding:11px 0;color:var(--paper);text-decoration:none;border-bottom:1px solid var(--line2);font-size:14px}
+#about .kl a:hover{color:var(--gold2)}
 #about .note{margin-top:28px;padding-top:18px;border-top:1px solid var(--line2);font-size:12.5px;color:var(--mute);line-height:1.6}
 #about .x{position:absolute;right:14px;top:14px;width:40px;height:40px;border-radius:50%;background:rgba(11,10,9,.6);color:var(--paper);font-size:16px;z-index:2}
 
@@ -88,7 +102,7 @@ body.in #loading{opacity:0;pointer-events:none}
   <button class="x" id="px" aria-label="Kapat">✕</button>
 </div></div>
 
-<div id="about"><div class="sh"><button class="x" id="ax" aria-label="Kapat">✕</button><div class="ph" id="aph"></div><div class="tx" id="atx"></div></div></div>
+<div id="about"><div class="sh"><button class="x" id="ax" aria-label="Kapat">✕</button><div class="ph" id="aph"></div><div class="tx" id="atx"><!--ssr--><!--/ssr--></div></div></div>
 <div id="nf"><div><div class="lab">iyigiy</div><h1>Bu gardırop bulunamadı</h1><p>Adres yanlış olabilir ya da sayfa artık yayında değil.</p><a class="btn" href="/">Ana sayfaya dön</a></div></div>
 <div id="loading"><i></i></div>
 

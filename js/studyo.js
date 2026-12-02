@@ -2,7 +2,7 @@
 // Akış: parçalar (üst, alt, dış giyim, elbise) → aksesuar eklensin mi? → çanta eklensin mi? → ad ve kaydet → giydirme.
 // Aksesuar ve çanta "eşlik eden" ürünlerdir (extraIds): kombin fiyatına dahil değildir.
 import {
-  db, fs, onUser, mountNav, OCCASIONS, STYLES, WORLDS, tl, esc, toast, $, $$, uid8
+  db, fs, onUser, mountNav, OCCASIONS, STYLES, WORLDS, tl, esc, toast, $, $$, uid8, saveKombinImage
 } from './app.js';
 import { colorScore } from './engine.js';
 import { tryonPanel, wearPicker } from './bodyphoto.js';
@@ -250,10 +250,8 @@ async function save() {
     // Ürünler değiştiyse (ya da yeni kombinse) vitrin görseli parçalardan yeniden hazırlanır.
     if (!same) {
       const data = await collage(core);
-      if (data) { const imgId = ref.id + '-' + uid8();
-        await setDoc(doc(db, 'kombinImages', imgId), { data, kombinId: ref.id, ownerUid: U.uid, kind: 'kolaj', createdAt: serverTimestamp() });
-        if (EDIT?.image?.startsWith('img:')) deleteDoc(doc(db, 'kombinImages', EDIT.image.slice(4))).catch(() => {});
-        image = 'img:' + imgId; }
+      // Kolaj doğrudan Cloud Storage'a yazılır (WebP + paylaşım kartı); eski görseli sunucu siler.
+      if (data) image = await saveKombinImage(ref.id, data, 'kolaj');
     }
     const d = { name, desc: $('#kd').value.trim(), occ: $('#ko').value, styles: $$('#ks .chip.on').map(c => c.textContent),
       gender: G, world, productIds: keep ? EDIT.productIds : coreIds(), extraIds: extraIds(), image,

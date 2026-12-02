@@ -2,7 +2,7 @@
 import {
   db, fs, onUser, isAdminUser, googleSignIn, logout, mountNav, getSettings, resetSettingsCache, DEFAULT_SETTINGS,
   WORLDS, CATEGORIES, TYPES, STYLES, OCCASIONS, STATUS, RET_STATUS, tl, pct, esc, fmtDate, toDate, toast, $, $$,
-  loadCatalog, loadKombinImage, kombinTotal, commissionLines, round2, uid8, ROLES, slugify, validSlug,
+  loadCatalog, loadKombinImage, kombinUrl, saveKombinImage, tryonImageUrl, kombinTotal, commissionLines, round2, uid8, ROLES, slugify, validSlug,
   firebaseConfig, demoRole, DEMO_ACCOUNTS, DEMO_PASSWORD
 } from './app.js';
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
@@ -288,11 +288,9 @@ async function generateImage(k, ps) {
   if (!r.ok) throw new Error(j.error?.message || ('HTTP ' + r.status));
   const img = j.candidates?.[0]?.content?.parts?.find(x => x.inlineData);
   if (!img) throw new Error('Model görsel döndürmedi');
-  const data = await compressDataUrl(`data:${img.inlineData.mimeType};base64,${img.inlineData.data}`, 900, .84);
-  const imgId = k.id + '-' + uid8();
-  await setDoc(doc(db, 'kombinImages', imgId), { data, kombinId: k.id, model, createdAt: serverTimestamp() });
-  if (k.image?.startsWith('img:')) deleteDoc(doc(db, 'kombinImages', k.image.slice(4))).catch(() => {});
-  await updateDoc(doc(db, 'kombins', k.id), { image: 'img:' + imgId, status: 'gorsel_onay' });
+  // Görsel doğrudan Cloud Storage'a (WebP 480/960 + paylaşım kartı) yazılır; eski görseli sunucu siler.
+  const image = await saveKombinImage(k.id, `data:${img.inlineData.mimeType};base64,${img.inlineData.data}`, 'gemini');
+  await updateDoc(doc(db, 'kombins', k.id), { image, imageModel: model, status: 'gorsel_onay' });
 }
 async function toBase64(src) {
   if (src.startsWith('data:')) { const [h, d] = src.split(','); return { mime: h.slice(5).split(';')[0], data: d }; }
@@ -315,7 +313,7 @@ async function kombinler(v) {
     const el = document.createElement('div'); el.className = 'kcard';
     el.innerHTML = `<div class="ph" data-ph><span class="w">${WORLDS[k.world]}</span></div><div class="meta"><div class="between"><span class="lab">${esc(k.occ || '')}</span>
      <span class="badge ${k.status === 'yayinda' ? 'ok' : ''}">${k.status === 'yayinda' ? 'Yayında' : 'Arşiv'}</span></div><b>${esc(k.name)}</b><div class="p">${tl(kombinTotal(k, CAT.products))}</div>
-     <div class="row" style="margin-top:12px"><button class="btn sm ghost" data-a>${k.status === 'yayinda' ? 'Arşivle' : 'Yeniden yayınla'}</button><a class="btn sm ghost" href="/kombin?id=${k.id}" target="_blank">Gör</a></div></div>`;
+     <div class="row" style="margin-top:12px"><button class="btn sm ghost" data-a>${k.status === 'yayinda' ? 'Arşivle' : 'Yeniden yayınla'}</button><a class="btn sm ghost" href="${kombinUrl(k)}" target="_blank">Gör</a></div></div>`;
     loadKombinImage(k).then(s => { if (s) el.querySelector('[data-ph]').style.backgroundImage = `url("${s}")`; });
     el.querySelector('[data-a]').onclick = async () => { await updateDoc(doc(db, 'kombins', k.id), { status: k.status === 'yayinda' ? 'arsiv' : 'yayinda' }); await reloadCatalog(); go('kombinler'); };
     L.appendChild(el);
@@ -535,7 +533,7 @@ function ownerKombinCard(k, o) {
     <div class="between"><div class="row"><span class="badge warn">Katalog onayı</span><span class="badge gold">${WORLDS[k.world] || ''}</span><span class="badge">${k.gender === 'erkek' ? 'Erkek' : 'Kadın'}</span><span class="muted" style="font-size:12.5px">${ownerLine(o, k)}</span></div>
      <b class="serif" style="font-size:22px;color:var(--gold2)">${tl(kombinTotal(k, CAT.products))}</b></div>
     <h3 style="margin-top:10px">${esc(k.name)}</h3><p class="muted" style="font-size:13px;margin-top:4px">${esc(k.occ || '')}${k.desc ? ' · ' + esc(k.desc) : ''}</p>
-    ${piecesHtml(k)}<div class="row" style="margin-top:16px"><button class="btn sm" data-ok>Ana kataloğa al</button><button class="btn sm danger" data-no>Kataloğa alma</button><a class="btn sm ghost" href="/kombin?id=${k.id}" target="_blank">Gör</a></div></div></div>`;
+    ${piecesHtml(k)}<div class="row" style="margin-top:16px"><button class="btn sm" data-ok>Ana kataloğa al</button><button class="btn sm danger" data-no>Kataloğa alma</button><a class="btn sm ghost" href="${kombinUrl(k)}" target="_blank">Gör</a></div></div></div>`;
   if (k.image) loadKombinImage(k).then(s => { if (s) el.querySelector('[data-im]').innerHTML = `<img src="${s}">`; });
   el.querySelector('[data-ok]').onclick = async () => { await updateDoc(doc(db, 'kombins', k.id), { status: 'yayinda', catalog: 'onayli', publishedAt: serverTimestamp() }); go('studyo'); badges(); toast('Kombin ana katalogda'); };
   el.querySelector('[data-no]').onclick = async () => { await updateDoc(doc(db, 'kombins', k.id), { catalog: 'red' }); go('studyo'); badges(); toast('Kombin yalnızca sahibinin gardırobunda kalacak'); };
@@ -558,8 +556,8 @@ function tryonCard(t, o) {
     <div class="row" style="margin-top:16px" data-act></div></div></div>`;
   if (self) getDoc(doc(db, 'bodyPhotos', t.uid)).then(s => { const b = el.querySelector('[data-bp]');
     if (s.exists()) b.innerHTML = `<img src="${s.data().data}">`; else b.textContent = 'Fotoğraf silinmiş'; }).catch(() => {});
-  if (t.resultImage) getDoc(doc(db, 'kombinImages', t.resultImage)).then(s => { if (s.exists()) { const r = el.querySelector('[data-rs]');
-    r.innerHTML = `<img src="${s.data().data}" style="cursor:zoom-in" title="Büyüt">`; r.querySelector('img').onclick = e => window.open().document.write(`<body style="margin:0;background:#000"><img src="${e.target.src}" style="max-width:100%;display:block;margin:auto">`); } });
+  if (t.resultImage) tryonImageUrl(t.resultImage).then(src => { if (src) { const r = el.querySelector('[data-rs]');
+    r.innerHTML = `<img src="${src}" style="cursor:zoom-in" title="Büyüt">`; r.querySelector('img').onclick = e => window.open().document.write(`<body style="margin:0;background:#000"><img src="${e.target.src}" style="max-width:100%;display:block;margin:auto">`); } });
   const act = el.querySelector('[data-act]');
   const btn = (txt, cls, fn) => { const b = document.createElement('button'); b.className = 'btn sm ' + cls; b.textContent = txt; b.onclick = () => fn(b); act.appendChild(b); };
   const call = (action, label, cls, done) => btn(label, cls, async b => {
@@ -597,7 +595,11 @@ async function ayarlar(v) {
     <div class="lab" style="margin-top:22px">Kombin üretimi ve vitrin</div>
     <div class="grid g2" style="margin-top:12px">
      <label class="f">Kuyrukta bekleyen öneri sayısı (cinsiyet başına)<input class="in" type="number" id="smu" value="${S.queueSize ?? 6}"></label>
-     <label class="f">Günlük öneride kombin sayısı<input class="in" type="number" id="sdc" value="${S.dailyCount}"></label></div></div>
+     <label class="f">Günlük öneride kombin sayısı<input class="in" type="number" id="sdc" value="${S.dailyCount}"></label></div>
+    <div class="lab" style="margin-top:22px">Alan adı (Google ve paylaşım önizlemeleri)</div>
+    <div class="grid g2" style="margin-top:12px">
+     <label class="f">Site adresi<input class="in" id="ssu" placeholder="https://iyigiy-39c89.web.app" value="${esc(S.siteUrl || '')}" inputmode="url" autocomplete="off"></label>
+     <p class="muted" style="font-size:12.5px;line-height:1.6;align-self:end">iyigiy.com bağlanınca buraya <b>https://iyigiy.com</b> yazın. Kombin ve mağaza sayfalarının canonical adresi, paylaşım etiketleri ve sitemap bu adresi kullanır; eski adres bu adrese yönlenir. Boşsa web.app adresi kullanılır.</p></div></div>
    </div>
    <div class="row" style="margin-top:18px"><button class="btn" id="ssave">Ayarları kaydet</button></div>
    <div class="card" style="margin-top:28px"><div class="lab">Gemini (görsel üretimi)</div>
@@ -610,6 +612,9 @@ async function ayarlar(v) {
     $$('[data-c]').forEach(i => commissions[i.dataset.c] = +i.value); $$('[data-k]').forEach(i => kdv[i.dataset.k] = +i.value);
     const data = { commissions, kdv, offLinkRate: +$('#sol').value, cookieHours: +$('#sck').value, stopaj: +$('#sst').value,
       freeReturnsPerMonth: +$('#sfr').value, returnFee: +$('#srf').value, returnWindowDays: +$('#srw').value, queueSize: +$('#smu').value, dailyCount: +$('#sdc').value, updatedAt: serverTimestamp() };
+    const su = $('#ssu').value.trim().replace(/\/+$/, '');
+    if (su && !/^https:\/\/[a-z0-9.-]+$/i.test(su)) return toast('Site adresi https:// ile başlamalı, sonunda yol olmamalı (ör. https://iyigiy.com)', 'bad');
+    data.siteUrl = su;
     await setDoc(doc(db, 'settings', 'main'), data, { merge: true }); resetSettingsCache(); S = await getSettings(); toast('Ayarlar kaydedildi');
   };
   $('#gsave').onclick = () => { localStorage.setItem('iy_gemini_key', $('#gk').value.trim()); localStorage.setItem('iy_gemini_model', $('#gm').value); toast('Gemini ayarı bu tarayıcıya kaydedildi'); };

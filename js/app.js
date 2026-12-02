@@ -122,18 +122,42 @@ export function toast(msg, kind = '') {
 export function kombinTotal(k, products) {
   return (k.productIds || []).reduce((s, id) => s + (+(products[id]?.price) || 0), 0);
 }
-export function kombinImageUrl(k) {
+/* Kombin görselleri Cloud Storage'da: k/<id>/480.webp (kart, mobil), 960.webp (detay), og.jpg (paylaşım).
+   Kombin belgesinde 'st:<id>' olarak durur. Eski kayıtlar ('img:<id>') Firestore kombinImages'tan okunur. */
+export const storageUrl = path => `https://firebasestorage.googleapis.com/v0/b/${firebaseConfig.storageBucket}/o/${encodeURIComponent(path)}?alt=media`;
+// w: 480 (kart) | 960 (detay). Verilmezse ekrana göre seçilir.
+export function kombinImageUrl(k, w) {
   if (!k) return '';
-  if (k.image && k.image.startsWith('img:')) return null; // kombinImages koleksiyonundan okunur
-  return k.image || '';
+  const im = k.image || '';
+  if (im.startsWith('st:')) return storageUrl(`k/${im.slice(3)}/${w === 'og' ? 'og.jpg' : (w || (innerWidth * (devicePixelRatio || 1) > 1100 ? 960 : 480)) + '.webp'}`);
+  if (im.startsWith('img:')) return null; // eski kayıt: kombinImages koleksiyonundan okunur
+  return im;
 }
 const _imgCache = {};
-export async function loadKombinImage(k) {
-  const direct = kombinImageUrl(k); if (direct !== null) return direct;
+export async function loadKombinImage(k, w) {
+  const direct = kombinImageUrl(k, w); if (direct !== null) return direct;
   const id = k.image.slice(4);
   if (_imgCache[id]) return _imgCache[id];
-  const s = await getDoc(doc(db, 'kombinImages', id));
-  return (_imgCache[id] = s.exists() ? s.data().data : '');
+  try { const s = await getDoc(doc(db, 'kombinImages', id)); return (_imgCache[id] = s.exists() ? s.data().data : ''); }
+  catch { return ''; }
+}
+// Kombinin kalıcı, paylaşılabilir adresi: /kombin/<slug>. Adres henüz yoksa eski biçim sunucuda yönlendirilir.
+export const kombinUrl = k => k?.slug ? '/kombin/' + k.slug : '/kombin?id=' + encodeURIComponent(k?.id || '');
+// Görseli sunucuya gönderir; WebP boyutları ve paylaşım kartı Storage'a yazılır. Dönen 'st:<id>' kombine yazılır.
+export async function saveKombinImage(kombinId, dataUrl, kind) {
+  const { getFunctions, httpsCallable } = await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-functions.js');
+  const r = await httpsCallable(getFunctions(fbApp, 'europe-west3'), 'kombinImageSave', { timeout: 120000 })({ kombinId, data: dataUrl, kind });
+  return r.data.image;
+}
+// Giydirme sonucu: onay bekleyen görsel gizli Storage klasöründe (yalnızca sahibi ve admin), onaylanan herkese açık.
+export async function tryonImageUrl(r) {
+  if (!r) return '';
+  if (r.startsWith('st:')) return kombinImageUrl({ image: r }, 960);
+  if (r.startsWith('tryon/')) {
+    const { getStorage, ref, getDownloadURL } = await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-storage.js');
+    return getDownloadURL(ref(getStorage(fbApp), r)).catch(() => '');
+  }
+  return loadKombinImage({ image: 'img:' + r });
 }
 export async function loadCatalog({ includeAll = false } = {}) {
   const [ps, ks] = await Promise.all([
@@ -259,8 +283,8 @@ export function mountNav(active = '') {
   el.innerHTML = `
     <a class="logo" href="/">iyigiy</a>
     <nav class="links">
-      <a href="/" class="${active === 'home' ? 'on' : ''}">Gardırobum</a>
-      <a href="/kombinler" class="${active === 'list' ? 'on' : ''}">Tüm kombinler</a>
+      <a href="/" class="home ${active === 'home' ? 'on' : ''}">Gardırobum</a>
+      <a href="/kombinler" class="${active === 'list' ? 'on' : ''}"><span class="lg">Tüm kombinler</span><span class="sh">Kombinler</span></a>
       <a href="/hesap" class="${active === 'account' ? 'on' : ''}" id="navAcc">Hesabım</a>
       <a href="/sepet" class="cart ${active === 'cart' ? 'on' : ''}">Sepet <b data-cart-count></b></a>
     </nav>`;
@@ -340,4 +364,6 @@ async function mountDemoMenu() {
 }
 
 captureRef();
+// Ana ekrana eklenen uygulama (PWA): çevrimdışı sayfası için service worker.
+if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 mountDemoMenu().catch(e => console.warn('demo menü', e));

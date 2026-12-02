@@ -2,16 +2,31 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>iyigiy · Kombin</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0a09">
+<meta name="color-scheme" content="dark">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="iyigiy">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!--seo--><title>iyigiy · Kombin</title>
+<meta name="robots" content="noindex"><!--/seo-->
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/ui.css">
 <style>
 .kd{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:clamp(24px,4vw,60px);align-items:start}
 @media (max-width:860px){.kd{grid-template-columns:1fr}}
-.kd .hero{aspect-ratio:9/16;max-height:82vh;border-radius:16px;background:#1c1a17 center/cover no-repeat;position:sticky;top:90px;border:1px solid var(--line2)}
-@media (max-width:860px){.kd .hero{position:static;max-height:70vh;margin:0 auto;width:100%}}
+.kd .hero{aspect-ratio:9/16;max-height:82vh;max-height:82svh;border-radius:16px;background:#1c1a17 center/cover no-repeat;position:sticky;top:90px;border:1px solid var(--line2)}
+@media (max-width:860px){.kd .hero{position:static;max-height:64vh;max-height:64svh;margin:0 auto;width:min(100%,calc(64vh * 9 / 16));width:min(100%,calc(64svh * 9 / 16))}
+  /* Telefonda fiyat ve "sepete ekle" ekranın altında sabit */
+  .buybar{position:sticky;bottom:0;z-index:5;margin:26px calc(-1 * max(16px,env(safe-area-inset-left))) 0!important;padding:12px max(16px,env(safe-area-inset-left)) calc(12px + env(safe-area-inset-bottom));
+    background:rgba(11,10,9,.94);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line2);flex-wrap:nowrap}
+  .buybar b.serif{font-size:26px!important}.buybar .btn{padding:13px 18px}}
 .pcs{display:grid;gap:12px;margin-top:22px}
 .pc{display:grid;grid-template-columns:84px 1fr 130px;gap:16px;align-items:center;padding:12px;border:1px solid var(--line2);border-radius:12px;background:var(--bg2)}
 .pc img{width:84px;height:110px;object-fit:cover;border-radius:8px;cursor:zoom-in}
@@ -25,7 +40,7 @@
 </head>
 <body>
 <div id="nav"></div>
-<main class="wrap" id="root"><div class="spin"></div></main>
+<main class="wrap" id="root"><!--ssr--><div class="spin"></div><!--/ssr--></main>
 <div class="modal" id="modal"><div class="box" style="width:min(1000px,100%)"><button class="x" onclick="document.getElementById('modal').classList.remove('on')">✕</button><div id="mbody"></div></div></div>
 <script type="module" src="/js/kombin.js"></script>
 </body>

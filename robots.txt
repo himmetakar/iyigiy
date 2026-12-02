@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /sayfa/
+
+# iyigiy.com baglaninca bu satiri guncelleyin (docs/seo-alan-adi.md)
+Sitemap: https://iyigiy-39c89.web.app/sitemap.xml

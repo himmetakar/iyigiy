@@ -164,3 +164,22 @@ body[data-s=open] .pc{animation:fly 1.1s var(--ease) forwards;animation-delay:ca
 @media (max-width:760px){#pm{align-items:flex-end}#pm .sh{grid-template-columns:1fr;width:100vw;border-radius:18px 18px 0 0;max-height:94vh;overflow-y:auto}
   .gal img{height:52vh}.gal .nav{display:none}}
 
+
+/* ============ mobil ============ */
+#top{padding-left:max(clamp(16px,3vw,34px),env(safe-area-inset-left));padding-right:max(clamp(16px,3vw,34px),env(safe-area-inset-right))}
+#pm .sh{max-height:92vh;max-height:92dvh}
+@media (max-width:860px){
+  /* İpucu ile "Tüm kombinler" düğmesi telefonda üst üste biniyordu; üst menüde aynı bağlantı var. */
+  #allBtn{display:none}
+  #dp{top:55vh;top:55svh;padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+  #top .tl a{padding:10px 0}
+}
+@media (max-width:760px){
+  #pm .sh{max-height:94dvh;padding-bottom:env(safe-area-inset-bottom)}
+  .gal img{height:52svh}
+}
+@media (pointer:coarse){
+  .sz button{min-width:52px;min-height:48px}
+  .pair .xi{min-height:52px}
+  #pm .x{width:44px;height:44px}
+}

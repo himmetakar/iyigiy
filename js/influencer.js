@@ -1,6 +1,6 @@
 // Influencer (satış ortağı) paneli
 import {
-  db, fs, onUser, mountNav, getSettings, loadCatalog, loadKombinImage, kombinTotal, CATEGORIES, WORLDS,
+  db, fs, onUser, mountNav, getSettings, loadCatalog, loadKombinImage, kombinUrl, kombinTotal, CATEGORIES, WORLDS,
   tl, pct, esc, fmtDate, toDate, toast, $, $$, round2, ROLES, compressImage, uid8
 } from './app.js';
 const { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, serverTimestamp } = fs;
@@ -130,10 +130,10 @@ async function dashboard() {
   function links() {
     const v = $('#tv');
     v.innerHTML = `<div class="card"><p class="muted" style="font-size:13px;margin-bottom:6px">Her kombin için size özel link. Linkteki kombinden ${pct(S.commissions.giyim)} gibi kategori oranı, aynı ziyarette alınan diğer kombinlerden ${pct(S.offLinkRate)} kazanırsınız.</p>
-      ${cat.kombins.map(k => { const u = `${base}/kombin?id=${k.id}&ref=${INF.code}&k=${k.id}`;
+      ${cat.kombins.map(k => { const u = `${base}${kombinUrl(k)}${k.slug ? '?' : '&'}ref=${INF.code}&k=${k.id}`;
         return `<div class="klink"><div class="im" data-k="${k.id}"></div><div><b class="serif" style="font-size:17px">${esc(k.name)}</b><div class="muted" style="font-size:12px;margin-top:3px">${WORLDS[k.world]} · ${tl(kombinTotal(k, cat.products))}</div></div>
         <button class="btn sm ghost" data-copy="${esc(u)}">Linki kopyala</button></div>`; }).join('') || '<div class="empty">Yayında kombin yok</div>'}</div>`;
-    v.querySelectorAll('[data-k]').forEach(el => loadKombinImage(cat.kombins.find(k => k.id === el.dataset.k)).then(s => { if (s) el.style.backgroundImage = `url("${s}")`; }));
+    v.querySelectorAll('[data-k]').forEach(el => loadKombinImage(cat.kombins.find(k => k.id === el.dataset.k), 480).then(s => { if (s) el.style.backgroundImage = `url("${s}")`; }));
     bindCopy(v);
   }
   function odeme() {
@@ -202,7 +202,7 @@ async function myWardrobe(v, products) {
       else if (st === 'tamam') setTimeout(() => myWardrobe(v, products), 800);
     }));
     if (['bekliyor', 'onay', 'hata', 'kontrol', 'red'].includes(k.tryon)) watch();
-    loadKombinImage(k).then(s => { if (s) el.querySelector('[data-ph]').style.backgroundImage = `url("${s}")`; });
+    loadKombinImage(k, 480).then(s => { if (s) el.querySelector('[data-ph]').style.backgroundImage = `url("${s}")`; });
     el.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
       const a = b.dataset.a; b.disabled = true;
       try {
@@ -218,8 +218,7 @@ async function myWardrobe(v, products) {
         if (a === 'back') await updateDoc(doc(db, 'kombins', k.id), { status: k.tryon === 'hazir' ? 'magaza' : 'taslak', updatedAt: serverTimestamp() });
         if (a === 'del') {
           if (!confirm(`"${k.name}" kalıcı olarak silinsin mi?`)) { b.disabled = false; return; }
-          await deleteDoc(doc(db, 'kombins', k.id));
-          if (k.image?.startsWith('img:')) deleteDoc(doc(db, 'kombinImages', k.image.slice(4))).catch(() => {});
+          await deleteDoc(doc(db, 'kombins', k.id)); // görseli sunucu (kombinWritten) siler
         }
         myWardrobe(v, products);
       } catch (e) { console.error(e); toast('İşlem yapılamadı: ' + e.message, 'bad'); b.disabled = false; }

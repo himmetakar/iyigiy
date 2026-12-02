@@ -63,7 +63,7 @@ function render() {
         <div style="margin-top:6px">${xs.map(p => `<div class="pp"><label class="check" style="color:var(--paper)"><input type="checkbox" data-x="${p.id}" ${(c.extras || []).includes(p.id) ? 'checked' : ''}> ${esc(p.name)}</label><select class="in" data-p="${p.id}">${(p.sizes?.length ? p.sizes : ['Tek beden']).map(s => `<option ${s === c.sizes?.[p.id] ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select><span style="text-align:right">+${tl(p.price)}</span></div>`).join('')}</div>` : ''}</div>`;
     el.querySelectorAll('[data-x]').forEach(x => x.onchange = () => { const cart = getCart(); const it = cart.find(q => q.kombinId === k.id);
       it.extras = el.querySelectorAll('[data-x]').length ? [...el.querySelectorAll('[data-x]')].filter(q => q.checked).map(q => q.dataset.x) : []; setCart(cart); render(); });
-    loadKombinImage(k).then(s => { if (s) el.querySelector('[data-im]').style.backgroundImage = `url("${s}")`; });
+    loadKombinImage(k, 480).then(s => { if (s) el.querySelector('[data-im]').style.backgroundImage = `url("${s}")`; });
     el.querySelector('[data-rm]').onclick = () => { setCart(getCart().filter(x => x.kombinId !== k.id)); render(); };
     el.querySelectorAll('[data-p]').forEach(s => s.onchange = () => { const cart = getCart(); const it = cart.find(x => x.kombinId === k.id); it.sizes = { ...(it.sizes || {}), [s.dataset.p]: s.value }; setCart(cart); });
     // seçili bedenleri sepete yaz (önerilen bedenler varsayılan olsun)
