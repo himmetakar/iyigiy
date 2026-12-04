@@ -79,6 +79,26 @@ body.knob #prog{opacity:0}
 .prev:hover{color:var(--gold2)}
 .dotl::after{content:"";animation:dl 1.2s steps(4) infinite}
 @keyframes dl{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+.acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 28px;margin-top:40px}
+.acts .btn{margin-top:0}
+.skip{font-size:14px;color:var(--soft);letter-spacing:.04em;padding:10px 0;border-bottom:1px solid transparent;transition:.25s}
+.skip:hover{color:var(--gold2);border-color:var(--gold)}
+#prog .pr{display:flex;align-items:center;gap:22px}
+#prog .skip{font-size:12px;letter-spacing:.12em;padding:6px 0}
+#prog .skip:not(.on){visibility:hidden}
+.looks{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-top:24px;max-height:min(46vh,420px);overflow:auto;padding:2px}
+.look{text-align:left;border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:rgba(242,236,225,.025);transition:.25s var(--ease)}
+.look b{display:block;font-weight:500;font-size:15px}
+.look small{display:block;font-size:12.5px;color:var(--soft);margin-top:4px;line-height:1.45}
+.look:hover{border-color:var(--gold)}
+.look.on{background:rgba(201,164,92,.14);border-color:var(--gold)}
+.look.on b{color:var(--gold2)}
+.look.on b::after{content:" ✓"}
+.looks.shake{animation:sh .35s}
+@keyframes sh{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.cnt{color:var(--gold2)}
+.step .btn[disabled]{opacity:.35;pointer-events:none;box-shadow:none}
+@media (max-width:560px){.looks{grid-template-columns:1fr 1fr;max-height:44vh}.look{padding:12px}.look small{font-size:11.5px}}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 </style>
 </head>
@@ -108,13 +128,13 @@ body.knob #prog{opacity:0}
 </div></div>
 
 <div class="door l"></div><div class="door r"></div>
-<div id="prog"><div class="logo">iyigiy</div><div class="n" id="pn"></div></div>
+<div id="prog"><div class="logo">iyigiy</div><div class="pr"><div class="n" id="pn"></div><button class="skip" id="pskip" data-skip>Şimdilik atla</button></div></div>
 <div id="intro">
   <section class="step on" data-k="hi">
     <div class="lab rule">Davetiye ile</div>
     <h1>Eşsiz bir <em>alışveriş deneyimine</em> hoş geldiniz.</h1>
-    <p>Burada saatlerce ürün aramak yok. Size yakışan kombinleri biz seçer, gardırobunuza asarız. Önce sizi biraz tanıyalım.</p>
-    <button class="btn" data-next>Başlayalım</button>
+    <p>Burada saatlerce ürün aramak yok. Size özel kombinleri gardırobunuza asabilmemiz için tercihlerinizi belirtmek ister misiniz? Altı kısa soru, bir dakika sürmez.</p>
+    <div class="acts"><button class="btn" data-next>Tercihlerimi belirteyim</button><button class="skip" data-skip>Şimdilik bu adımı atla</button></div>
   </section>
   <section class="step" data-k="kim" data-one>
     <h2>Kimin için kombin arıyorsunuz?</h2>
@@ -135,10 +155,10 @@ body.knob #prog{opacity:0}
     <button class="btn" data-next>Devam</button>
   </section>
   <section class="step" data-k="tarz">
-    <h2>Hangi tarzlar size yakın?</h2>
-    <p style="margin-top:14px">Birden fazla seçebilirsiniz.</p>
-    <div class="opts" style="margin-top:24px"><button class="opt">Günlük</button><button class="opt">Ofis</button><button class="opt">Klasik</button><button class="opt">Sokak</button><button class="opt">Spor şık</button><button class="opt">Minimal</button><button class="opt">Davet</button></div>
-    <button class="btn" data-next>Devam</button>
+    <h2>Hangi tarz size daha yakın?</h2>
+    <p style="margin-top:14px">En çok üç tane seçin; ne kadar az seçerseniz kombinler o kadar net olur. <span class="cnt" id="tc"></span></p>
+    <div class="looks" id="looks"></div>
+    <button class="btn" data-next id="tn" disabled>Devam</button>
   </section>
   <section class="step" data-k="renk" data-one>
     <h2>Hangi renklerde rahat edersiniz?</h2>
@@ -156,7 +176,7 @@ body.knob #prog{opacity:0}
 
 <script type="module">
 import { db, fs, auth, loadCatalog, localProfile, saveLocalProfile, updateCartBadge, getSettings, sizeIndex } from '/js/app.js';
-import { dailyPicks } from '/js/reco.js';
+import { dailyPicks, variedPicks } from '/js/reco.js';
 import { toWardrobeItems, hangWardrobe } from '/js/wardrobe.js';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const body=document.body, S=v=>{body.dataset.s=v};
@@ -176,25 +196,73 @@ const steps=$$('.step'); let si=0;
 const QN=steps.length-2;
 function go(n){ steps[si].classList.remove('on'); steps[si].classList.add('out'); const old=steps[si]; setTimeout(()=>old.classList.remove('out'),700);
   si=n; steps[si].classList.add('on'); $('#pn').textContent=(si>0&&si<=QN)?String(si).padStart(2,'0')+' / '+String(QN).padStart(2,'0'):'';
+  $('#pskip').classList.toggle('on',si>0&&si<=QN);
+  if(steps[si].dataset.k==='tarz') renderLooks();
   if(steps[si].dataset.k==='son') finish(); }
 steps.forEach((st,i)=>{
   if(i>0&&i<=QN){const b=document.createElement('button');b.className='prev';b.textContent='← Geri';b.onclick=()=>go(i-1);st.appendChild(b);
     const nx=st.querySelector('[data-next]'); if(nx) st.insertBefore(b,nx); }
   st.querySelectorAll('.opt').forEach(o=>o.onclick=()=>{
-    if('one' in st.dataset){st.querySelectorAll('.opt').forEach(x=>x.classList.remove('on'));o.classList.add('on');prof[st.dataset.k]=o.dataset.v||o.textContent;setTimeout(()=>go(i+1),320);}
-    else{o.classList.toggle('on');prof.tarz=[...st.querySelectorAll('.opt.on')].map(x=>x.textContent);} });
+    st.querySelectorAll('.opt').forEach(x=>x.classList.remove('on'));o.classList.add('on');prof[st.dataset.k]=o.dataset.v||o.textContent;setTimeout(()=>go(i+1),320); });
   st.querySelectorAll('[data-next]').forEach(b=>b.onclick=()=>go(i+1));
 });
+$$('[data-skip]').forEach(b=>b.onclick=()=>{prof.skipped=1;skipIntro();});
+
+/* ---------- tarz: kullanıcıya zengin seçenekler, motora katalogdaki tarz ve kullanım alanları ----------
+   s: kombinlerin styles alanı (STYLES), o: kombinin kullanım alanı (OCCASIONS), g: yalnızca o cinsiyete gösterilir */
+const LOOKS=[
+  {v:'Rahat günlük',d:'Kot, tişört, rahat ayakkabı',s:['Günlük'],o:['Günlük','Hafta sonu']},
+  {v:'Smart casual',d:'Özenli ama resmi değil',s:['Günlük','Ofis'],o:['Günlük','Ofis']},
+  {v:'Ofis şıklığı',d:'Toplantıya hazır, derli toplu',s:['Ofis'],o:['Ofis']},
+  {v:'Klasik',d:'Zamansız kesimler, sağlam parçalar',s:['Klasik'],o:['Ofis','Akşam ve davet']},
+  {v:'Sessiz lüks',d:'Kaliteli kumaş, logo yok, sakin tonlar',s:['Klasik','Minimal'],o:[]},
+  {v:'Minimal',d:'Az parça, temiz çizgiler',s:['Minimal'],o:[]},
+  {v:'Sokak stili',d:'Oversize, sneaker, katmanlı',s:['Sokak'],o:['Hafta sonu']},
+  {v:'Spor şık',d:'Rahat ama hep hazır',s:['Spor şık'],o:['Spor','Hafta sonu']},
+  {v:'Asi / rock',d:'Deri, siyah, sert çizgiler',s:['Sokak'],o:['Hafta sonu','Akşam ve davet']},
+  {v:'Bohem',d:'Akışkan kumaş, desen, toprak tonları',s:['Günlük'],o:['Hafta sonu','Seyahat'],g:'kadin'},
+  {v:'Romantik',d:'Yumuşak tonlar, kadınsı detaylar',s:['Günlük','Davet'],o:['Akşam ve davet'],g:'kadin'},
+  {v:'Centilmen',d:'Ceket, gömlek, iyi bir ayakkabı',s:['Klasik','Ofis'],o:['Ofis','Akşam ve davet'],g:'erkek'},
+  {v:'Gece ve davet',d:'Akşam yemeği, düğün, özel gün',s:['Davet'],o:['Akşam ve davet']},
+  {v:'Seyahat',d:'Rahat, katmanlı, kolay eşleşir',s:['Spor şık','Günlük'],o:['Seyahat']}
+];
+const MAXL=3, lookSet=new Set(prof.look||[]);
+function syncLooks(){
+  const sel=LOOKS.filter(l=>lookSet.has(l.v));
+  prof.look=sel.map(l=>l.v);
+  prof.tarz=[...new Set(sel.flatMap(l=>l.s))];
+  prof.occ=[...new Set(sel.flatMap(l=>l.o))];
+  $('#tc').textContent=lookSet.size?`${lookSet.size} / ${MAXL}`:'';
+  $('#tn').disabled=!lookSet.size;
+}
+function renderLooks(){
+  [...lookSet].forEach(v=>{const l=LOOKS.find(x=>x.v===v); if(l?.g&&prof.kim&&l.g!==prof.kim) lookSet.delete(v);});
+  $('#looks').innerHTML=LOOKS.filter(l=>!l.g||!prof.kim||l.g===prof.kim).map(l=>`<button class="look ${lookSet.has(l.v)?'on':''}" data-v="${l.v}"><b>${l.v}</b><small>${l.d}</small></button>`).join('');
+  $$('#looks .look').forEach(b=>b.onclick=()=>{
+    const v=b.dataset.v;
+    if(lookSet.has(v)) lookSet.delete(v);
+    else if(lookSet.size>=MAXL){const L=$('#looks');L.classList.remove('shake');void L.offsetWidth;L.classList.add('shake');return;}
+    else lookSet.add(v);
+    b.classList.toggle('on',lookSet.has(v)); syncLooks();
+  });
+  syncLooks();
+}
 $('#h').oninput=e=>{prof.h=+e.target.value;$('#hv').textContent=prof.h};
 $('#k').oninput=e=>{prof.k=+e.target.value;$('#kv').textContent=prof.k};
 async function finish(){
   const g=prof.kim==='erkek'?'Erkek':'Kadın';
-  $('#me').innerHTML=`${g} · ${prof.yas||''} · ${prof.h} cm · ${prof.k} kg<br><a href="#" id="redo">Tercihleri değiştir</a>`;
+  $('#me').innerHTML=prof.skipped
+    ? `Karma bir seçki asıldı<br><a href="#" id="redo">Size özel kombinler için tercihlerinizi belirtin</a>`
+    : `${g} · ${prof.yas||''} · ${prof.h} cm · ${prof.k} kg<br><a href="#" id="redo">Tercihleri değiştir</a>`;
   $('#redo').onclick=e=>{e.preventDefault();localStorage.removeItem('iy_profile');location.href='/';};
-  saveLocalProfile({kim:prof.kim,yas:prof.yas,h:prof.h,k:prof.k,tarz:prof.tarz,renk:prof.renk,butce:prof.butce,done:1});
-  if(auth.currentUser){ fs.setDoc(fs.doc(db,'users',auth.currentUser.uid),{gender:prof.kim||'',age:prof.yas||'',h:prof.h,k:prof.k,styles:prof.tarz||[],colors:prof.renk||'',budget:prof.butce||''},{merge:true}).catch(()=>{}); }
+  if(prof.skipped){ saveLocalProfile({done:1,skipped:1}); }
+  else{
+    saveLocalProfile({kim:prof.kim,yas:prof.yas,h:prof.h,k:prof.k,tarz:prof.tarz,occ:prof.occ,look:prof.look,renk:prof.renk,butce:prof.butce,done:1});
+    if(auth.currentUser){ fs.setDoc(fs.doc(db,'users',auth.currentUser.uid),{gender:prof.kim||'',age:prof.yas||'',h:prof.h,k:prof.k,styles:prof.tarz||[],occasions:prof.occ||[],looks:prof.look||[],colors:prof.renk||'',budget:prof.butce||''},{merge:true}).catch(()=>{}); }
+  }
   const {products,settings}=await catalogP;
-  const PICKS=dailyPicks(K.map(x=>x._raw),products,prof,settings.dailyCount||9,auth.currentUser?.uid||'').map(r=>K.find(x=>x.id===r.id));
+  const n=settings.dailyCount||9, raw=K.map(x=>x._raw);
+  const PICKS=(prof.skipped?variedPicks(raw,n):dailyPicks(raw,products,prof,n,auth.currentUser?.uid||'')).map(r=>K.find(x=>x.id===r.id));
   if(!PICKS.length){ $('#hintT').innerHTML='Gardırobunuz şimdilik boş. Yakında yeni kombinler asılacak.'; }
   hangWardrobe(PICKS,{sizeIdx});
   setTimeout(()=>body.classList.add('knob'),1500);
@@ -204,7 +272,7 @@ async function finish(){
 
 
 /* Tercihler daha önce kaydedildiyse sorular atlanır; #gardirop test kısayoludur. */
-function skipIntro(){steps[si].classList.remove('on');si=steps.length-1;steps[si].classList.add('on');finish();}
+function skipIntro(){$('#pskip').classList.remove('on');steps[si].classList.remove('on');si=steps.length-1;steps[si].classList.add('on');finish();}
 if(location.hash==='#gardirop'){prof.kim=prof.kim||'kadin';prof.yas=prof.yas||'25-34';skipIntro();}
 else if(saved.done){skipIntro();}
 updateCartBadge();

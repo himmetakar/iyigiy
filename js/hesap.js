@@ -176,7 +176,7 @@ async function profil(v) {
     const d = { name: $('#nm').value.trim(), gender: $('#gd').value, h: +$('#h').value || '', k: +$('#k').value || '', age: $('#ag').value, budget: $('#bd').value,
       styles: $$('#st .chip.on').map(c => c.textContent), address: { name: $('#nm').value.trim(), phone: $('#ph').value.trim(), city: $('#ci').value.trim(), district: $('#di').value.trim(), line: $('#ln').value.trim() }, updatedAt: serverTimestamp() };
     await setDoc(doc(db, 'users', U.uid), d, { merge: true });
-    saveLocalProfile({ ...localProfile(), kim: d.gender, yas: d.age, h: d.h, k: d.k, tarz: d.styles, butce: d.budget });
+    saveLocalProfile({ ...localProfile(), kim: d.gender, yas: d.age, h: d.h, k: d.k, tarz: d.styles, butce: d.budget, skipped: 0 });
     toast('Profiliniz kaydedildi');
   };
 }
