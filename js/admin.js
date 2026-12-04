@@ -71,7 +71,7 @@ function go(t) {
 async function ozet(v) {
   const [o, r, inf, rs] = await Promise.all([getDocs(collection(db, 'orders')), getDocs(collection(db, 'returns')),
     getDocs(collection(db, 'influencers')), getDocs(collection(db, 'refSales'))]);
-  const orders = o.docs.map(d => d.data()).filter(x => x.status !== 'iptal');
+  const orders = o.docs.map(d => d.data()).filter(x => !['iptal', 'odeme'].includes(x.status));
   const ciro = orders.reduce((s, x) => s + (x.total || 0), 0);
   const kom = rs.docs.map(d => d.data()).filter(x => x.status !== 'iptal').reduce((s, x) => s + (x.commission || 0), 0);
   const pub = CAT.kombins.filter(k => k.status === 'yayinda').length;
@@ -615,7 +615,29 @@ async function ayarlar(v) {
     <p class="muted" style="font-size:13px;margin:10px 0 14px;line-height:1.6">Anahtar yalnızca bu tarayıcıda saklanır; veritabanına ya da siteye yazılmaz.</p>
     <div class="grid g2"><label class="f">API anahtarı<input class="in" type="password" id="gk" value="${esc(localStorage.getItem('iy_gemini_key') || '')}" autocomplete="off"></label>
      <label class="f">Model<select class="in" id="gm">${['gemini-3-pro-image', 'gemini-3.1-flash-image', 'gemini-2.5-flash-image'].map(m => `<option ${m === (localStorage.getItem('iy_gemini_model') || 'gemini-3-pro-image') ? 'selected' : ''}>${m}</option>`).join('')}</select></label></div>
-    <div class="row" style="margin-top:14px"><button class="btn ghost" id="gsave">Kaydet</button></div></div>`;
+    <div class="row" style="margin-top:14px"><button class="btn ghost" id="gsave">Kaydet</button></div></div>
+   <div class="card" style="margin-top:18px"><div class="lab">Ödeme altyapısı (iyzico)</div>
+    <p class="muted" style="font-size:13px;margin:10px 0 14px;line-height:1.6">Durum: <b style="color:var(--paper)">${S.payment?.live ? (S.payment.mode === 'live' ? 'Canlı: gerçek ödeme alınıyor' : 'Sandbox: iyzico test kartlarıyla') : 'Bağlı değil: siparişler test siparişi olarak alınır'}</b>.
+     Anahtarlar sunucuda saklanır ve bir daha gösterilmez; değiştirmek için yeniden girin. Anahtarlar: iyzico panel &gt; Ayarlar &gt; Firma ayarları. Sandbox anahtarı için sandbox-merchant.iyzipay.com.</p>
+    <div class="grid g3"><label class="f">API anahtarı<input class="in" type="password" id="pk" autocomplete="off" placeholder="${S.payment?.live ? '••••••• (kayıtlı)' : ''}"></label>
+     <label class="f">Gizli anahtar<input class="in" type="password" id="ps" autocomplete="off" placeholder="${S.payment?.live ? '••••••• (kayıtlı)' : ''}"></label>
+     <label class="f">Ortam<select class="in" id="pm2"><option value="sandbox" ${S.payment?.mode !== 'live' ? 'selected' : ''}>Sandbox (test)</option><option value="live" ${S.payment?.mode === 'live' ? 'selected' : ''}>Canlı</option></select></label></div>
+    <div class="row" style="margin-top:14px"><button class="btn ghost" id="paysave">Ödeme ayarını kaydet</button>${S.payment?.live ? '<button class="btn sm danger" id="poff">Bağlantıyı kaldır</button>' : ''}</div></div>`;
+  $('#paysave').onclick = async () => {
+    const apiKey = $('#pk').value.trim(), secretKey = $('#ps').value.trim(), mode = $('#pm2').value;
+    if (!S.payment?.live && (!apiKey || !secretKey)) return toast('API anahtarı ve gizli anahtarı girin', 'bad');
+    if (mode === 'live' && !confirm('Canlı ortamda müşterilerin kartından gerçek ödeme alınır. Devam edilsin mi?')) return;
+    if (apiKey || secretKey) { if (!apiKey || !secretKey) return toast('İki anahtarı birlikte girin', 'bad'); await setDoc(doc(db, 'private', 'payment'), { apiKey, secretKey, mode, updatedAt: serverTimestamp() }); }
+    else await setDoc(doc(db, 'private', 'payment'), { mode }, { merge: true });
+    await setDoc(doc(db, 'settings', 'main'), { payment: { live: true, provider: 'iyzico', mode } }, { merge: true });
+    resetSettingsCache(); toast('Ödeme ayarı kaydedildi'); ayarlar(v);
+  };
+  if ($('#poff')) $('#poff').onclick = async () => {
+    if (!confirm('iyzico bağlantısı kaldırılsın mı? Siparişler yeniden test siparişi olarak alınır.')) return;
+    await setDoc(doc(db, 'private', 'payment'), { apiKey: '', secretKey: '' }, { merge: true });
+    await setDoc(doc(db, 'settings', 'main'), { payment: { live: false } }, { merge: true });
+    resetSettingsCache(); toast('Ödeme bağlantısı kaldırıldı'); ayarlar(v);
+  };
   $('#ssave').onclick = async () => {
     const commissions = {}, kdv = {};
     $$('[data-c]').forEach(i => commissions[i.dataset.c] = +i.value); $$('[data-k]').forEach(i => kdv[i.dataset.k] = +i.value);

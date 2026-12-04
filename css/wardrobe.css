@@ -63,17 +63,17 @@ body.in #room{transform:none}
 body[data-s=focus] .it:not(.sel),body[data-s=open] .it:not(.sel){opacity:0;pointer-events:none}
 
 /* üst bar */
-#top{position:fixed;left:0;right:0;top:0;z-index:20;display:flex;justify-content:space-between;align-items:center;
-  padding:max(18px,env(safe-area-inset-top)) clamp(16px,3vw,34px) 0;pointer-events:none;opacity:0;transition:opacity 1s .6s}
+#top{position:fixed;left:0;right:0;top:0;z-index:20;padding-top:max(14px,env(safe-area-inset-top));pointer-events:none;opacity:0;transition:opacity 1s .6s;
+  background:linear-gradient(rgba(11,10,9,.72),rgba(11,10,9,0))}
+#top>*{pointer-events:auto}
 body.in #top{opacity:1}
-.logo{font-family:var(--serif);font-style:italic;font-size:26px;color:var(--paper);letter-spacing:-.01em}
-#top .me{font-size:12px;color:var(--soft);text-align:right;line-height:1.6;letter-spacing:.04em;pointer-events:auto}
-#top .me a{color:var(--gold2)}
-#top .tl{display:flex;gap:26px;pointer-events:auto;font-size:13px;letter-spacing:.06em}
-#top .tl a{color:var(--paper);text-decoration:none;opacity:.8}
-#top .tl a:hover{opacity:1;color:var(--gold2)}
-#top .tl b{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;margin-left:4px;border-radius:9px;background:var(--gold);color:#14110c;font-size:11px}
-@media (max-width:860px){#top{flex-wrap:wrap;row-gap:6px}#top .tl{order:3;width:100%;justify-content:center;gap:18px;font-size:12px}#top .me{font-size:10.5px}}
+.logo{display:inline-flex;align-items:center;gap:10px;font-family:var(--serif);font-weight:500;font-size:24px;color:var(--paper);letter-spacing:-.015em}
+.logo img{border-radius:7px;box-shadow:0 0 0 1px rgba(201,164,92,.18)}
+/* profil özeti: menünün altında sağda */
+#me{position:fixed;z-index:19;top:calc(max(14px,env(safe-area-inset-top)) + 74px);right:max(clamp(16px,3vw,40px),env(safe-area-inset-right));font-size:11.5px;color:var(--soft);text-align:right;line-height:1.6;letter-spacing:.04em;opacity:0;transition:opacity 1s .8s}
+body.in #me{opacity:1}
+#me a{color:var(--gold2)}
+@media (max-width:860px){#me{top:calc(max(14px,env(safe-area-inset-top)) + 66px);font-size:10.5px}}
 #allBtn{position:fixed;right:clamp(12px,3vw,34px);bottom:max(18px,env(safe-area-inset-bottom));z-index:15;background:rgba(11,10,9,.72);backdrop-filter:blur(10px);
   border:1px solid var(--line);border-radius:99px;padding:13px 20px;font-size:13px;font-weight:500;color:var(--gold2);text-decoration:none;opacity:0;transition:opacity .8s 1s}
 body.in[data-s=rail] #allBtn{opacity:1}
@@ -166,13 +166,11 @@ body[data-s=open] .pc{animation:fly 1.1s var(--ease) forwards;animation-delay:ca
 
 
 /* ============ mobil ============ */
-#top{padding-left:max(clamp(16px,3vw,34px),env(safe-area-inset-left));padding-right:max(clamp(16px,3vw,34px),env(safe-area-inset-right))}
 #pm .sh{max-height:92vh;max-height:92dvh}
 @media (max-width:860px){
   /* İpucu ile "Tüm kombinler" düğmesi telefonda üst üste biniyordu; üst menüde aynı bağlantı var. */
   #allBtn{display:none}
   #dp{top:55vh;top:55svh;padding-bottom:calc(28px + env(safe-area-inset-bottom))}
-  #top .tl a{padding:10px 0}
 }
 @media (max-width:760px){
   #pm .sh{max-height:94dvh;padding-bottom:env(safe-area-inset-bottom)}

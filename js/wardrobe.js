@@ -1,7 +1,7 @@
 // Gardırop: askıdaki fermuarlı kılıflar, kombin detayı ve parça penceresi.
 // Ana sayfa (index.html) ve kişisel mağaza sayfası (magaza.html) ortak kullanır.
 // Sayfa, #room/#hint/#back/#dp/#pm işaretlemesini içermeli ve css/wardrobe.css'i yüklemelidir.
-import { addToCart, pairingText, loadKombinImage, WORLDS, WORLD_FABRIC } from './app.js';
+import { addToCart, pairingText, loadKombinImage, recommendSize, localProfile, WORLDS, WORLD_FABRIC } from './app.js';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)), lerp=(a,b,t)=>a+(b-a)*t;
 const tl=n=>'₺'+n.toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -10,7 +10,9 @@ const GOLD='#c9a45c';
 const OPT={bag:.56,sizeIdx:()=>2,loadImage:loadKombinImage};
 
 /* Firestore kombinlerini gardırop biçimine çevirir. */
-const toPc=p=>({k:p.id,n:p.name,f:+p.price||0,s:p.sizes?.length?p.sizes:['Tek beden'],imgs:p.images||[]});
+const toPc=p=>({k:p.id,n:p.name,f:+p.price||0,s:p.sizes?.length?p.sizes:['Tek beden'],imgs:p.images||[],g:p.gender,t:p.type});
+// Boy/kilo ve cinsiyete göre önerilen beden (app.js · recommendSize); öneri yoksa ''
+const recFor=(x,k)=>{const pr=localProfile();return recommendSize(x.s,pr.h,pr.k,x.g==='unisex'||!x.g?k.g:x.g,x.t)||(x.s.length===1?x.s[0]:'');};
 export function toWardrobeItems(kombins,products){
   return kombins.map(k=>({id:k.id,g:k.gender,world:WORLDS[k.world]||'',fab:WORLD_FABRIC[k.world]||'pamuk',name:k.name,occ:k.occ||'',d:k.desc||'',
     styles:k.styles||[],productIds:k.productIds,_raw:k,
@@ -154,15 +156,15 @@ function frame(){
 requestAnimationFrame(frame);
 
 /* ---------- detay paneli ---------- */
-const picked={};
+const picked={}, manualSz=new Set();
 function renderDP(k){
-  const tot=k.p.reduce((s,x)=>s+x.f,0), si=OPT.sizeIdx();
+  const tot=k.p.reduce((s,x)=>s+x.f,0);
   $('#dp').innerHTML=`<div><span class="lab">${k.world} · ${k.occ}</span><h2>${k.name}</h2><p class="d">${k.d}</p></div>
-   <div class="pcs">${k.p.map((x,i)=>{ if(!picked[x.k])picked[x.k]=x.s[Math.min(si,x.s.length-1)];
+   <div class="pcs">${k.p.map((x,i)=>{ if(!picked[x.k])picked[x.k]=recFor(x,k);
      return `<button class="pc" data-k="${x.k}" style="--i:${i};--r:${[-3,2.5,-2,3][i%4]}deg;--fx:${mobile?0:-40}vw;--fy:${mobile?-30:0}vh">
-       <span class="ph"><img src="${x.imgs[0]||''}" alt="${x.n}" draggable="false"></span><span>${x.n}</span><em>${tl(x.f)} · <u data-sz="${x.k}">${picked[x.k]}</u></em></button>`}).join('')}</div>
+       <span class="ph"><img src="${x.imgs[0]||''}" alt="${x.n}" draggable="false"></span><span>${x.n}</span><em>${tl(x.f)}${picked[x.k]?` · <u data-sz="${x.k}">${picked[x.k]}</u>`:''}</em></button>`}).join('')}</div>
    ${k.x.length?`<div class="pair"><p>${pairingText(k.x.map(x=>({name:x.n})))}</p>
-     <div class="xs">${k.x.map(x=>{ if(!picked[x.k])picked[x.k]=x.s[Math.min(si,x.s.length-1)];
+     <div class="xs">${k.x.map(x=>{ if(!picked[x.k])picked[x.k]=recFor(x,k);
        return `<label class="xi"><img src="${x.imgs[0]||''}" alt="" data-xk="${x.k}"><span><b>${x.n}</b><em>+${tl(x.f)}</em></span><input type="checkbox" data-x="${x.k}"><i></i></label>`}).join('')}</div>
      <small>Kombin fiyatına dahil değildir; isterseniz ekleyin.</small></div>`:''}
    <div class="seal"><i></i><span>Markalar mühürlü. Ödeme adımında, siz onaylamadan önce açıklanır.</span></div>
@@ -171,8 +173,11 @@ function renderDP(k){
   $$('#dp [data-xk]').forEach(im=>im.onclick=e=>{e.preventDefault();openPM(k,k.x.find(x=>x.k===im.dataset.xk));});
   const chosen=()=>$$('#dp [data-x]').filter(c=>c.checked).map(c=>c.dataset.x);
   $$('#dp [data-x]').forEach(c=>c.onchange=()=>{ $('#dtot').textContent=tl(tot+chosen().reduce((s,id)=>s+k.x.find(x=>x.k===id).f,0)); });
-  $('#add').onclick=e=>{ const sizes={}; [...k.p,...k.x].forEach(x=>sizes[x.k]=picked[x.k]); addToCart(k.id,sizes,chosen());
-    e.target.outerHTML='<a class="btn ok" href="/sepet">Sepete eklendi · Sepete git →</a>'; };
+  // Sepete eklemeden önce her parçanın bedeni liste halinde seçilir (js/beden.js)
+  $('#add').onclick=async e=>{ const btn=e.currentTarget, xs=chosen(); const { pickSizes }=await import('./beden.js');
+    const cur={}; [...k.p,...k.x].forEach(x=>{ if(manualSz.has(x.k)) cur[x.k]=picked[x.k]; });
+    pickSizes({ title:k.name, current:cur, items:[...k.p,...k.x.filter(x=>xs.includes(x.k))].map(x=>({id:x.k,name:x.n,price:x.f,img:x.imgs[0],sizes:x.s,gender:x.g==='unisex'||!x.g?k.g:x.g,type:x.t,extra:xs.includes(x.k)})),
+      onDone:sizes=>{ Object.assign(picked,sizes); addToCart(k.id,sizes,xs); btn.outerHTML='<a class="btn ok" href="/sepet">Sepete eklendi · Sepete git →</a>'; } }); };
 }
 
 /* ---------- parça penceresi ---------- */
@@ -181,12 +186,12 @@ function openPM(k,x){
   const imgs=x.imgs.length?x.imgs:[''];
   strip.innerHTML=imgs.map(s=>`<img src="${s}" alt="${x.n}" draggable="false">`).join('');
   $('#dots').innerHTML=imgs.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join(''); strip.scrollLeft=0;
-  const rec=x.s[Math.min(OPT.sizeIdx(),x.s.length-1)];
+  const rec=recFor(x,k);
   $('#inf').innerHTML=`<span class="lab">${k.world} · ${k.name}</span><h3>${x.n}</h3><div class="pr">${tl(x.f)}</div>
    <div><span class="lab" style="display:block;margin-bottom:12px">Beden</span><div class="sz">${x.s.map(s=>`<button class="${s===picked[x.k]?'on':''}">${s}</button>`).join('')}</div></div>
    <small>${x.s.length>1?`Ölçülerinize göre önerimiz: <b>${rec}</b>. Her parçanın bedenini ayrı seçebilirsiniz.<br>`:''}Markası ödeme adımında açıklanır.</small>
    <button class="btn" id="pok">Tamam</button>`;
-  $$('#inf .sz button').forEach(b=>b.onclick=()=>{$$('#inf .sz button').forEach(q=>q.classList.remove('on'));b.classList.add('on');picked[x.k]=b.textContent;
+  $$('#inf .sz button').forEach(b=>b.onclick=()=>{$$('#inf .sz button').forEach(q=>q.classList.remove('on'));b.classList.add('on');picked[x.k]=b.textContent;manualSz.add(x.k);
     const u=document.querySelector(`[data-sz="${x.k}"]`); if(u)u.textContent=b.textContent;});
   $('#pok').onclick=closePM; $('#pm').classList.add('on');
 }

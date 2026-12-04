@@ -1,11 +1,12 @@
 // Kişisel mağaza sayfası: iyigiy.com/<slug>
 // Üstte kişinin gardırobu (ana sayfadaki askılığın aynısı), altta kombin detayı.
 // Bu sayfaya gelen ziyaretçinin tüm alışverişi sayfanın sahibine referanslanır.
-import { db, fs, localProfile, sizeIndex, updateCartBadge, recordRef, ROLES, esc, kombinUrl } from './app.js';
+import { db, fs, localProfile, sizeIndex, updateCartBadge, recordRef, ROLES, esc, kombinUrl, navMarkup, wireNav } from './app.js';
 import { toWardrobeItems, hangWardrobe } from './wardrobe.js';
 const { doc, getDoc, getDocs, collection, query, where } = fs;
 const $ = s => document.querySelector(s);
 const body = document.body;
+{ const t = document.getElementById('top'); if (t) { t.innerHTML = navMarkup(''); wireNav(t); } }
 
 // "İrem Derici" -> "İrem Derici'nin" (Türkçe ilgi hâli eki, ünlü uyumu ile)
 export function genitive(name) {

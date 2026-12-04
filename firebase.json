@@ -41,6 +41,13 @@
     "trailingSlash": false,
     "rewrites": [
       {
+        "source": "/odeme/donus",
+        "function": {
+          "functionId": "paymentReturn",
+          "region": "europe-west3"
+        }
+      },
+      {
         "source": "/sitemap.xml",
         "function": {
           "functionId": "ssr",

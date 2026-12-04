@@ -7,7 +7,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import {
   getFirestore, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, collection,
-  query, where, orderBy, limit, serverTimestamp, Timestamp, writeBatch, increment
+  query, where, orderBy, limit, serverTimestamp, Timestamp, writeBatch, increment, arrayUnion, arrayRemove
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 
 export const firebaseConfig = {
@@ -65,7 +65,7 @@ export function compressImage(src, max = 1000, q = .84) {
 export const STYLES = ['Günlük', 'Ofis', 'Klasik', 'Sokak', 'Spor şık', 'Minimal', 'Davet'];
 export const OCCASIONS = ['Günlük', 'Ofis', 'Hafta sonu', 'Akşam ve davet', 'Seyahat', 'Spor'];
 export const STATUS = {
-  alindi: 'Sipariş alındı', hazirlaniyor: 'Hazırlanıyor', kargoda: 'Kargoda',
+  odeme: 'Ödeme bekleniyor', alindi: 'Sipariş alındı', hazirlaniyor: 'Hazırlanıyor', kargoda: 'Kargoda',
   teslim: 'Teslim edildi', iptal: 'İptal edildi', iade: 'İade edildi'
 };
 export const RET_STATUS = { talep: 'Talep alındı', onay: 'Onaylandı', red: 'Reddedildi', tamam: 'Tamamlandı' };
@@ -185,22 +185,83 @@ export async function loadCatalog({ includeAll = false } = {}) {
   return { products, kombins };
 }
 
-/* ---------------- ölçü -> beden ---------------- */
-export function sizeIndex(h, k) {
-  if (!h || !k) return 2;
-  const b = k / ((h / 100) ** 2);
-  return b < 19 ? 0 : b < 22 ? 1 : b < 25 ? 2 : b < 28 ? 3 : 4;
+/* ---------------- ölçü -> beden ----------------
+   1) Boy, kilo ve cinsiyetten harf beden bulunur (XS … 3XL). Kilo boya göre düzeltilir: aynı kiloda uzun kişi
+      daha incedir (erkekte 176 cm, kadında 165 cm referans). Çok uzun kişide boy/kol uzunluğu için alt sınır var.
+      Örnek: erkek 180 cm 92 kg → XL; 175 cm 80 kg → L; kadın 165 cm 60 kg → M.
+   2) Harf beden, ürünün kendi beden düzenine çevrilir: harf (S, M…), EU numara (kadın 34-46, erkek 44-56),
+      bel inç (kadın 25-36, erkek 29-40). Listede yoksa en yakını (eşitlikte büyüğü) seçilir.
+   3) Ayakkabı numarası boy/kilodan tahmin edilmez: müşteri kendisi seçer. */
+const LETTERS = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
+const ALIAS = { '2XL': 'XXL', 'XXXL': '3XL', 'XXS': 'XS' };
+const NUM = {
+  kadin: { eu: [34, 36, 38, 40, 42, 44, 46], waist: [25, 26, 28, 30, 32, 34, 36] },
+  erkek: { eu: [44, 46, 48, 50, 52, 54, 56], waist: [29, 30, 32, 34, 36, 38, 40] }
+};
+// 0 = XS … 6 = 3XL; ölçü yoksa null
+export function letterIndex(h, k, gender) {
+  h = +h; k = +k;
+  if (!h || !k) return null;
+  if (gender === 'erkek') {
+    const e = k - (h - 176) * 0.6;
+    let i = e < 58 ? 0 : e < 67 ? 1 : e < 78 ? 2 : e < 88 ? 3 : e < 100 ? 4 : e < 112 ? 5 : 6;
+    if (h >= 188) i = Math.max(i, 3); else if (h >= 182) i = Math.max(i, 2);
+    return i;
+  }
+  const e = k - (h - 165) * 0.5;
+  let i = e < 51 ? 0 : e < 58 ? 1 : e < 66 ? 2 : e < 74 ? 3 : e < 84 ? 4 : e < 95 ? 5 : 6;
+  if (h >= 178) i = Math.max(i, 2);
+  return i;
 }
-export function recommendSize(sizes, h, k) {
+// Eski çağrılar için: 0..4 ölçeğinde kaba gösterge
+export function sizeIndex(h, k, gender) { const i = letterIndex(h, k, gender); return i === null ? 2 : Math.max(0, Math.min(4, i - 1)); }
+const closest = (list, target, val) => list.reduce((best, x) => { const d = Math.abs(val(x) - target), bd = Math.abs(val(best) - target);
+  return d < bd || (d === bd && val(x) > val(best)) ? x : best; });
+/* sizes: ürünün bedenleri; gender: ürünün/kombinin cinsiyeti; type: ürün türü (ayakkabi, canta …). Öneri yoksa ''. */
+export function recommendSize(sizes, h, k, gender, type) {
   if (!sizes?.length) return '';
   if (sizes.length === 1) return sizes[0];
-  const i = Math.min(sizes.length - 1, Math.round(sizeIndex(h, k) * (sizes.length - 1) / 4));
-  return sizes[i];
+  if (['ayakkabi', 'canta', 'aksesuar'].includes(type)) return '';
+  const g = gender === 'erkek' || gender === 'kadin' ? gender : (localProfile().kim === 'erkek' ? 'erkek' : 'kadin');
+  const i = letterIndex(h, k, g);
+  if (i === null) return '';
+  const norm = x => ALIAS[String(x).trim().toUpperCase()] || String(x).trim().toUpperCase();
+  if (sizes.every(x => LETTERS.includes(norm(x)))) return closest(sizes, i, x => LETTERS.indexOf(norm(x)));
+  const nums = sizes.map(x => parseFloat(String(x).replace(/^W/i, ''))).filter(n => !isNaN(n));
+  if (nums.length !== sizes.length) return '';
+  const min = Math.min(...nums), max = Math.max(...nums);
+  const waist = g === 'erkek' ? (max <= 42 && min >= 26) : (max <= 36 && min >= 23 && min < 32);
+  const target = (waist ? NUM[g].waist : NUM[g].eu)[i];
+  return closest(sizes, target, x => parseFloat(String(x).replace(/^W/i, '')));
 }
 
 /* ---------------- profil (giriş yapmamış kullanıcı için tarayıcıda) ---------------- */
 export function localProfile() { try { return JSON.parse(localStorage.getItem('iy_profile') || '{}'); } catch { return {}; } }
 export function saveLocalProfile(p) { localStorage.setItem('iy_profile', JSON.stringify(p)); }
+
+/* ---------------- favoriler ----------------
+   Giriş yapmadan da kaydedilir (tarayıcıda); giriş yapılınca hesaba taşınır ve cihazlar arasında eşitlenir. */
+export function getFavs() { try { return JSON.parse(localStorage.getItem('iy_favs') || '[]'); } catch { return []; } }
+const setFavs = f => { localStorage.setItem('iy_favs', JSON.stringify([...new Set(f)].slice(-200))); updateFavBadge(); };
+export const isFav = id => getFavs().includes(id);
+export async function toggleFav(id) {
+  const on = !isFav(id);
+  setFavs(on ? [...getFavs(), id] : getFavs().filter(x => x !== id));
+  const u = auth.currentUser;
+  if (u) await setDoc(doc(db, 'users', u.uid), { favs: on ? arrayUnion(id) : arrayRemove(id) }, { merge: true }).catch(e => console.warn('fav', e));
+  return on;
+}
+// Girişte tarayıcıdaki ve hesaptaki favorileri birleştirir.
+export async function syncFavs(u) {
+  if (!u) return getFavs();
+  try {
+    const s = await getDoc(doc(db, 'users', u.uid)), remote = s.exists() ? s.data().favs || [] : [], local = getFavs();
+    const all = [...new Set([...remote, ...local])];
+    setFavs(all);
+    if (local.some(x => !remote.includes(x))) await setDoc(doc(db, 'users', u.uid), { favs: all }, { merge: true });
+    return all;
+  } catch { return getFavs(); }
+}
 
 /* ---------------- sepet ---------------- */
 export function getCart() { try { return JSON.parse(localStorage.getItem('iy_cart') || '[]'); } catch { return []; } }
@@ -294,23 +355,61 @@ export async function googleSignIn() { return signInWithPopup(auth, new GoogleAu
 export async function logout() { await signOut(auth); }
 
 /* ---------------- ortak üst menü ---------------- */
+/* ---------------- üst menü ----------------
+   Solda i monogramı + "iyigiy" yazısı, ortada ana bağlantılar, sağda favori / hesap / sepet simgeleri.
+   Telefonda orta bağlantılar sağdan açılan çekmeceye taşınır. Stil: css/nav.css. Gardırop (index.html) da aynı
+   işaretlemeyi kullanır; diğer sayfalar mountNav ile #nav içine çizer. */
+const ICON = {
+  heart: '<svg viewBox="0 0 24 24"><path d="M12 20.3s-7.6-4.6-9.2-9.4C1.6 7.2 3.9 4 7.3 4c2 0 3.6 1.1 4.7 2.8C13.1 5.1 14.7 4 16.7 4c3.4 0 5.7 3.2 4.5 6.9-1.6 4.8-9.2 9.4-9.2 9.4z"/></svg>',
+  user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8.2" r="3.9"/><path d="M4.4 20.4c.9-3.9 4-6.1 7.6-6.1s6.7 2.2 7.6 6.1"/></svg>',
+  bag: '<svg viewBox="0 0 24 24"><path d="M5.2 8h13.6l-1 12.2H6.2z"/><path d="M8.8 10.4V7a3.2 3.2 0 0 1 6.4 0v3.4"/></svg>',
+  menu: '<svg viewBox="0 0 24 24"><path d="M4 8h16M4 12.5h16M9 17h11"/></svg>'
+};
+const NAV_LINKS = [['home', '/', 'Gardırobum'], ['list', '/kombinler', 'Kombinler'], ['kadin', '/kombinler/kadin', 'Kadın'], ['erkek', '/kombinler/erkek', 'Erkek']];
+export function navMarkup(active = '') {
+  const on = k => active === k ? ' on' : '';
+  return `
+    <a class="brand" href="/" aria-label="iyigiy — gardırobunuza dönün"><img src="/icons/logo-mark.svg" alt="" width="38" height="38"><span class="wm"><b>iyigiy</b><small>Kişisel gardırop</small></span></a>
+    <nav class="links" aria-label="Ana menü">${NAV_LINKS.map(([k, h, t]) => `<a href="${h}" class="${on(k).trim()}">${t}</a>`).join('')}</nav>
+    <div class="acts">
+      <a class="ic${on('fav')}" href="/hesap#favoriler" aria-label="Favorilerim" title="Favorilerim">${ICON.heart}<b data-fav-count></b></a>
+      <a class="ic${on('account')}" href="/hesap" id="navAcc" aria-label="Hesabım" title="Hesabım">${ICON.user}</a>
+      <a class="ic${on('cart')}" href="/sepet" aria-label="Sepet" title="Sepet">${ICON.bag}<b data-cart-count></b></a>
+      <button class="ic burger" type="button" aria-label="Menüyü aç" aria-expanded="false">${ICON.menu}</button>
+    </div>`;
+}
+// Çekmece, rozetler ve yönetici bağlantısı
+export function wireNav(el, active = '') {
+  const d = document.createElement('div'); d.className = 'drawer'; d.setAttribute('aria-hidden', 'true');
+  d.innerHTML = `<div class="pn" role="dialog" aria-label="Menü"><div class="pt"><img src="/icons/logo-mark.svg" alt="iyigiy"><button type="button" aria-label="Menüyü kapat">✕</button></div>
+    <nav>${[...NAV_LINKS, ['fav', '/hesap#favoriler', 'Favorilerim'], ['account', '/hesap', 'Hesabım'], ['cart', '/sepet', 'Sepet']].map(([k, h, t]) => `<a href="${h}" class="${active === k ? 'on' : ''}">${t}</a>`).join('')}</nav>
+    <div class="ft"><a href="/sss">SSS</a><a href="/iade-ve-degisim">İade ve değişim</a><a href="/iletisim">İletişim</a><br>Her ay bir beden değişimi ücretsiz.</div></div>`;
+  document.body.appendChild(d);
+  const btn = el.querySelector('.burger');
+  const set = v => { d.classList.toggle('on', v); d.setAttribute('aria-hidden', String(!v)); btn.setAttribute('aria-expanded', String(v)); document.documentElement.style.overflow = v ? 'hidden' : ''; };
+  btn.onclick = () => set(true);
+  d.onclick = e => { if (e.target === d || e.target.closest('.pt button') || e.target.closest('a')) set(false); };
+  addEventListener('keydown', e => { if (e.key === 'Escape' && d.classList.contains('on')) set(false); });
+  // Hesap sayfasındayken favori bağlantısı sekmeyi değiştirsin (yalnızca # değişir, sayfa yenilenmez)
+  document.querySelectorAll('a[href="/hesap#favoriler"]').forEach(a => a.addEventListener('click', () => { if (location.pathname === '/hesap') setTimeout(() => location.reload()); }));
+  updateCartBadge(); updateFavBadge();
+  onUser(async u => {
+    const acc = el.querySelector('#navAcc'); if (!acc) return;
+    acc.title = u ? 'Hesabım' : 'Giriş yap';
+    const adm = isAdminUser(u) || (u && demoRole(u, await getSettings()) === 'admin');
+    if (adm && !el.querySelector('.adm')) el.querySelector('.acts').insertAdjacentHTML('afterbegin', '<a class="adm" href="/admin">Yönetim</a>');
+  });
+}
+export function updateFavBadge() {
+  const n = getFavs().length;
+  $$('[data-fav-count]').forEach(e => { e.textContent = n; e.style.display = n ? '' : 'none'; });
+}
 export function mountNav(active = '') {
   const el = document.getElementById('nav'); if (!el) return;
-  el.innerHTML = `
-    <a class="logo" href="/">iyigiy</a>
-    <nav class="links">
-      <a href="/" class="home ${active === 'home' ? 'on' : ''}">Gardırobum</a>
-      <a href="/kombinler" class="${active === 'list' ? 'on' : ''}"><span class="lg">Tüm kombinler</span><span class="sh">Kombinler</span></a>
-      <a href="/hesap" class="${active === 'account' ? 'on' : ''}" id="navAcc">Hesabım</a>
-      <a href="/sepet" class="cart ${active === 'cart' ? 'on' : ''}">Sepet <b data-cart-count></b></a>
-    </nav>`;
-  updateCartBadge();
+  el.classList.add('hdr');
+  el.innerHTML = navMarkup(active);
+  wireNav(el, active);
   mountFooter().catch(() => {});
-  onUser(async u => {
-    const a = document.getElementById('navAcc'); if (!a) return;
-    const adm = isAdminUser(u) || (u && demoRole(u, await getSettings()) === 'admin');
-    if (adm && !document.getElementById('navAdm')) a.insertAdjacentHTML('afterend', '<a href="/admin" id="navAdm">Admin</a>');
-  });
 }
 
 /* ---------------- alt bilgi ----------------
@@ -326,7 +425,7 @@ export async function mountFooter() {
       <div><p class="fh">Kombinler</p>${list([['Tüm kombinler', '/kombinler'], ['Kadın kombinleri', '/kombinler/kadin'], ['Erkek kombinleri', '/kombinler/erkek']])}</div>
       <div><p class="fh">Gardırop</p>${list([['Gardırobum', '/'], ['Sepet', '/sepet'], ['Hesabım', '/hesap']])}</div>
       <div><p class="fh">iyigiy</p>${list([['Hakkımızda', '/hakkimizda'], ['Sıkça sorulan sorular', '/sss'], ['Satış ortaklığı', '/influencer'], ['İletişim', '/iletisim']])}</div>
-      <div><p class="fh">Yardım</p>${list([['Teslimat ve kargo', '/teslimat'], ['İade ve değişim', '/iade-ve-degisim'], ['Gizlilik ve KVKK', '/gizlilik']])}</div>
+      <div><p class="fh">Yardım</p>${list([['Teslimat ve kargo', '/teslimat'], ['İade ve değişim', '/iade-ve-degisim'], ['Gizlilik ve KVKK', '/gizlilik'], ['KVKK başvurusu', '/kvkk']])}</div>
     </div><div class="legal"><span>© ${new Date().getFullYear()} iyigiy</span><span data-company></span></div>`;
   }
   f.querySelectorAll('[data-company]').forEach(e => { if (legal) e.innerHTML = legal; });
@@ -356,10 +455,10 @@ async function mountDemoMenu() {
   const s = await getSettings();
   // Yerel önizlemede (localhost) kurulmamış olsa da görünür, sitede yalnızca admin açınca.
   if (!s.demo?.enabled && !['localhost', '127.0.0.1'].includes(location.hostname)) return;
-  const host = document.querySelector('#nav .links') || document.querySelector('#top .tl');
+  const host = document.querySelector('.hdr .acts');
   if (!host || host.querySelector('.demo-m')) return;
   if (!document.getElementById('demoCss')) document.head.insertAdjacentHTML('beforeend', `<style id="demoCss">
-    .demo-m{position:relative;display:inline-flex;align-items:center}
+    .demo-m{position:relative;display:inline-flex;align-items:center;margin-right:6px;font-size:11px;letter-spacing:.14em;text-transform:uppercase}
     .demo-m>button{all:unset;cursor:pointer;font:inherit;letter-spacing:inherit;color:var(--gold2,#e8d09a);border:1px solid var(--line,rgba(201,164,92,.35));border-radius:20px;padding:4px 12px}
     .demo-m>button:hover{border-color:var(--gold,#c9a45c)}
     .demo-p{display:none;position:absolute;right:0;top:calc(100% + 10px);z-index:100;min-width:230px;padding:8px;border-radius:12px;
@@ -377,7 +476,7 @@ async function mountDemoMenu() {
   el.innerHTML = `<button type="button" aria-haspopup="true">Demo</button><div class="demo-p" role="menu"><div class="h">Demo hesapla gez</div>
     ${Object.entries(DEMO_ACCOUNTS).map(([r, a]) => `<button type="button" role="menuitem" data-demo="${r}"><strong>${a.label}</strong><span>${a.note}</span></button>`).join('')}
     <button type="button" class="out" data-demo-out hidden>Demo hesaptan çık</button></div>`;
-  host.appendChild(el);
+  host.prepend(el);
   const btn = el.firstElementChild;
   btn.onclick = e => { e.stopPropagation(); el.classList.toggle('open'); };
   document.addEventListener('click', e => { if (!el.contains(e.target)) el.classList.remove('open'); });

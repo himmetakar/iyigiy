@@ -1,0 +1,64 @@
+/* ============ üst menü (app.js · navMarkup) — tüm sayfalarda ortak ============ */
+.hdr{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:20px;
+  padding:14px clamp(16px,3vw,40px);padding-left:max(clamp(16px,3vw,40px),env(safe-area-inset-left));padding-right:max(clamp(16px,3vw,40px),env(safe-area-inset-right))}
+#nav.hdr{position:sticky;top:0;z-index:50;background:rgba(11,10,9,.86);backdrop-filter:blur(16px) saturate(1.2);-webkit-backdrop-filter:blur(16px) saturate(1.2)}
+#nav.hdr::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(201,164,92,.45) 22%,rgba(201,164,92,.45) 78%,transparent)}
+
+/* logo: i monogramı + yazı */
+.brand{justify-self:start;display:inline-flex;align-items:center;gap:12px;text-decoration:none;color:#f2ece1}
+.brand img{width:38px;height:38px;border-radius:9px;box-shadow:0 6px 18px rgba(0,0,0,.45),0 0 0 1px rgba(201,164,92,.18);transition:transform .4s cubic-bezier(.2,.8,.2,1)}
+.brand:hover img{transform:rotate(-4deg) scale(1.04)}
+.brand .wm{display:flex;flex-direction:column;line-height:1}
+.brand .wm b{font-family:"Playfair Display",Georgia,serif;font-weight:500;font-size:27px;letter-spacing:-.015em}
+.brand .wm small{margin-top:5px;font-size:8.5px;letter-spacing:.42em;text-transform:uppercase;color:#c9a45c}
+
+/* orta bağlantılar */
+.hdr .links{display:flex;align-items:center;gap:clamp(18px,2.6vw,38px)}
+.hdr .links a{position:relative;padding:8px 0;font-size:11.5px;font-weight:500;letter-spacing:.2em;text-transform:uppercase;color:#cfc6b4;text-decoration:none;transition:color .25s;border:0}
+.hdr .links a::after{content:"";position:absolute;left:50%;right:50%;bottom:0;height:1px;background:#c9a45c;transition:left .3s,right .3s}
+.hdr .links a:hover{color:#f2ece1}
+.hdr .links a:hover::after,.hdr .links a.on::after{left:0;right:0}
+.hdr .links a.on{color:#e8d09a}
+.hdr .links .sep{width:1px;height:14px;background:rgba(242,236,225,.16)}
+
+/* sağ: simge düğmeleri */
+.hdr .acts{justify-self:end;display:flex;align-items:center;gap:4px}
+.hdr .ic{position:relative;display:inline-grid;place-items:center;width:42px;height:42px;border-radius:50%;color:#f2ece1;background:none;border:0;cursor:pointer;text-decoration:none;transition:background .2s,color .2s}
+.hdr .ic:hover,.hdr .ic.on{background:rgba(201,164,92,.1);color:#e8d09a}
+.hdr .ic svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.hdr .ic b{position:absolute;top:4px;right:2px;min-width:17px;height:17px;padding:0 4px;display:inline-grid;place-items:center;border-radius:9px;
+  background:linear-gradient(135deg,#e8d09a,#c9a45c);color:#14110c;font-size:10px;font-weight:700;box-shadow:0 0 0 2px #0b0a09}
+.hdr .adm{margin-right:6px;padding:6px 11px;border:1px solid rgba(201,164,92,.4);border-radius:99px;font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:#e8d09a;text-decoration:none}
+.hdr .adm:hover{background:rgba(201,164,92,.12)}
+.hdr .burger{display:none}
+
+/* mobil çekmece */
+.drawer{position:fixed;inset:0;z-index:90;visibility:hidden;pointer-events:none}
+.drawer::before{content:"";position:absolute;inset:0;background:rgba(5,5,4,.6);backdrop-filter:blur(4px);opacity:0;transition:opacity .3s}
+.drawer .pn{position:absolute;top:0;right:0;bottom:0;width:min(340px,86vw);display:flex;flex-direction:column;
+  padding:max(22px,env(safe-area-inset-top)) 28px max(28px,env(safe-area-inset-bottom));background:#14110c;border-left:1px solid rgba(201,164,92,.3);
+  transform:translateX(100%);transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.drawer.on{visibility:visible;pointer-events:auto}
+.drawer.on::before{opacity:1}
+.drawer.on .pn{transform:none}
+.drawer .pt{display:flex;justify-content:space-between;align-items:center;margin-bottom:26px}
+.drawer .pt img{width:34px;height:34px;border-radius:8px}
+.drawer .pt button{width:40px;height:40px;border-radius:50%;border:1px solid rgba(242,236,225,.14);background:none;color:#f2ece1;font-size:16px;cursor:pointer}
+.drawer nav a{display:flex;justify-content:space-between;align-items:center;padding:15px 0;border-bottom:1px solid rgba(242,236,225,.08);
+  font-family:"Playfair Display",Georgia,serif;font-size:23px;color:#f2ece1;text-decoration:none}
+.drawer nav a::after{content:"→";font-family:"Hanken Grotesk",sans-serif;font-size:14px;color:#c9a45c}
+.drawer nav a.on{color:#e8d09a}
+.drawer .ft{margin-top:auto;padding-top:22px;font-size:12px;line-height:1.7;color:#9a917f}
+.drawer .ft a{color:#cfc6b4;margin-right:14px}
+
+@media (max-width:980px){.hdr .links{gap:18px}.hdr .links a{letter-spacing:.14em}.brand .wm small{display:none}}
+@media (max-width:860px){
+  .hdr{grid-template-columns:1fr auto;padding-top:10px;padding-bottom:10px}
+  .hdr .links,.hdr .adm{display:none}
+  .hdr .burger{display:inline-grid}
+  .brand img{width:34px;height:34px}.brand .wm b{font-size:24px}
+  .hdr .ic{width:40px;height:40px}
+}
+@media (max-width:420px){.hdr{gap:8px}.brand{gap:9px}.brand .wm b{font-size:22px}.hdr .acts{gap:0}.hdr .ic{width:36px;height:38px}.hdr .acts .demo-m{margin-right:2px;font-size:9.5px;letter-spacing:.08em}.hdr .acts .demo-m>button{padding:3px 8px}}
+@media (max-width:330px){.brand .wm{display:none}}

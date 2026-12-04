@@ -1,7 +1,7 @@
 // Müşteri hesabı: giriş, siparişler, iade/değişim, profil
 import {
-  auth, db, fs, authApi, onUser, googleSignIn, logout, mountNav, getSettings, STATUS, RET_STATUS, STYLES,
-  tl, esc, fmtDate, toDate, toast, $, $$, monthKey, returnFeeFor, localProfile, saveLocalProfile, isAdminUser
+  auth, db, fs, fbApp, authApi, onUser, googleSignIn, logout, mountNav, getSettings, STATUS, RET_STATUS, STYLES,
+  tl, esc, fmtDate, toDate, toast, $, $$, monthKey, returnFeeFor, localProfile, saveLocalProfile, isAdminUser, syncFavs, toggleFav, kombinUrl, loadKombinImage
 } from './app.js';
 const { doc, getDoc, getDocs, setDoc, addDoc, collection, query, where, serverTimestamp } = fs;
 mountNav('account');
@@ -57,7 +57,7 @@ async function shell() {
   const prof = await ensureProfile();
   root.innerHTML = `<div class="between"><div><div class="lab">Hesabım</div><h1 style="margin-top:8px">Merhaba, <em>${esc((prof.name || U.displayName || U.email).split(' ')[0])}</em></h1></div>
     <div class="row">${isAdminUser(U) ? '<a class="btn ghost sm" href="/admin">Yönetim paneli</a>' : ''}<a class="btn ghost sm" href="/influencer">Influencer paneli</a><button class="btn ghost sm" id="lo">Çıkış</button></div></div>
-   <div class="tabs" style="margin-top:28px"><button data-t="siparisler">Siparişlerim</button><button data-t="iadeler">İade ve değişim</button><button data-t="profil">Profil ve ölçüler</button></div>
+   <div class="tabs" style="margin-top:28px"><button data-t="siparisler">Siparişlerim</button><button data-t="favoriler">Favorilerim</button><button data-t="iadeler">İade ve değişim</button><button data-t="profil">Profil ve ölçüler</button></div>
    <section id="view"></section>`;
   $('#lo').onclick = () => logout().then(() => location.href = '/');
   $$('.tabs button').forEach(b => b.onclick = () => go(b.dataset.t));
@@ -67,7 +67,7 @@ function go(t) {
   TAB = t; history.replaceState(null, '', location.pathname + location.search + '#' + t);
   $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   const v = $('#view'); v.innerHTML = '<div class="spin"></div>';
-  ({ siparisler, iadeler, profil })[t](v).catch(e => { console.error(e); v.innerHTML = `<div class="empty">Hata: ${esc(e.message)}</div>`; });
+  ({ siparisler, favoriler, iadeler, profil })[t || 'siparisler'](v).catch(e => { console.error(e); v.innerHTML = `<div class="empty">Hata: ${esc(e.message)}</div>`; });
 }
 async function ensureProfile() {
   const r = doc(db, 'users', U.uid), s = await getDoc(r);
@@ -77,10 +77,23 @@ async function ensureProfile() {
   await setDoc(r, d); return d;
 }
 
+/* ---------- favoriler ---------- */
+async function favoriler(v) {
+  const ids = await syncFavs(U);
+  const snaps = await Promise.all(ids.map(id => getDoc(doc(db, 'kombins', id)).catch(() => null)));
+  const ks = snaps.filter(s => s?.exists() && ['yayinda', 'magaza'].includes(s.data().status)).map(s => ({ id: s.id, ...s.data() })).reverse();
+  if (!ks.length) { v.innerHTML = '<div class="empty">Henüz kaydettiğiniz bir kombin yok. Kombin sayfalarındaki <b>♡ Kaydet</b> düğmesiyle beğendiklerinizi burada toplayın. <a class="link" href="/kombinler">Kombinlere göz atın</a></div>'; return; }
+  v.innerHTML = `<div class="grid g3">${ks.map(k => `<div class="card fk"><a href="${kombinUrl(k)}" class="fi" data-im="${k.id}"></a><div class="between" style="margin-top:12px"><div><a href="${kombinUrl(k)}"><b>${esc(k.name)}</b></a><div class="muted" style="font-size:12.5px;margin-top:4px">${esc(k.occ || '')}</div></div>
+    <button class="link" data-uf="${k.id}" style="font-size:12.5px">Çıkar</button></div></div>`).join('')}</div>`;
+  ks.forEach(k => loadKombinImage(k, 480).then(s => { const el = v.querySelector(`[data-im="${k.id}"]`); if (s && el) el.style.backgroundImage = `url("${s}")`; }));
+  $$('[data-uf]').forEach(b => b.onclick = async () => { await toggleFav(b.dataset.uf); favoriler(v); });
+}
+
 /* ---------- siparişler ---------- */
 async function myOrders() {
   const s = await getDocs(query(collection(db, 'orders'), where('uid', '==', U.uid)));
-  return s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0));
+  // Ödeme sayfasında bırakılan ya da ödemesi başarısız olan siparişler listelenmez.
+  return s.docs.map(d => ({ id: d.id, ...d.data() })).filter(o => o.status !== 'odeme' && !(o.status === 'iptal' && o.payError)).sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0));
 }
 async function myReturns() {
   const s = await getDocs(query(collection(db, 'returns'), where('uid', '==', U.uid)));
@@ -170,7 +183,35 @@ async function profil(v) {
     <div class="grid" style="margin-top:16px"><label class="f">Telefon<input class="in" id="ph" value="${esc(a.phone || '')}" autocomplete="tel"></label>
      <div class="grid g2"><label class="f">İl<input class="in" id="ci" value="${esc(a.city || '')}"></label><label class="f">İlçe<input class="in" id="di" value="${esc(a.district || '')}"></label></div>
      <label class="f">Açık adres<textarea class="in" id="ln">${esc(a.line || '')}</textarea></label></div></div></div>
-   <div class="row" style="margin-top:18px"><button class="btn" id="sv">Kaydet</button></div>`;
+   <div class="row" style="margin-top:18px"><button class="btn" id="sv">Kaydet</button></div>
+   <div id="bph"></div>
+   <div class="card" style="margin-top:36px"><div class="lab">Hesabı sil</div>
+    <p class="muted" style="font-size:13px;margin:8px 0 14px;line-height:1.7">Profiliniz, ölçüleriniz, adresiniz, fotoğraflarınız ve sizin için üretilen görseller kalıcı olarak silinir. Siparişleriniz yasal süre boyunca kişisel bilgilerinizden arındırılarak saklanır. <a class="link" href="/kvkk">Ayrıntılar</a></p>
+    <button class="btn sm danger" id="del">Hesabımı sil</button></div>`;
+  import('./bodyphoto.js').then(async ({ getBodyPhoto, deleteBodyPhoto }) => {
+    const b = await getBodyPhoto(U.uid).catch(() => null); if (!b || !$('#bph')) return;
+    $('#bph').innerHTML = `<div class="card" style="margin-top:28px;display:grid;grid-template-columns:64px 1fr auto;gap:16px;align-items:center">
+      <div style="width:64px;aspect-ratio:3/4;border-radius:8px;background:#1c1a17 center/cover;background-image:url('${b.data}')"></div>
+      <div><div class="lab">Boydan fotoğrafım</div><p class="muted" style="font-size:13px;margin-top:6px;line-height:1.6">"Kombini üzerinde gör" için kullanılır; yalnızca siz görürsünüz. Silerseniz açık rızanız da geri alınmış olur.</p></div>
+      <button class="btn sm danger" id="bpdel">Fotoğrafı sil</button></div>`;
+    $('#bpdel').onclick = async () => { if (!confirm('Boydan fotoğrafınız silinsin mi?')) return; await deleteBodyPhoto(U.uid); $('#bph').innerHTML = ''; toast('Fotoğrafınız silindi'); };
+  });
+  $('#del').onclick = () => {
+    modal(`<h2>Hesabınız silinsin mi?</h2><p class="muted" style="margin-top:12px;line-height:1.7">Bu işlem geri alınamaz. Onaylamak için aşağıya büyük harflerle <b style="color:var(--paper)">SİL</b> yazın.</p>
+      <input class="in" id="dc" autocomplete="off" style="margin-top:14px"><div class="row" style="margin-top:16px"><button class="btn danger" id="dok" disabled>Hesabımı kalıcı olarak sil</button><button class="btn ghost" id="dno">Vazgeç</button></div>`);
+    $('#dc').oninput = () => { $('#dok').disabled = $('#dc').value.trim().toLocaleUpperCase('tr') !== 'SİL'; };
+    $('#dno').onclick = closeModal;
+    $('#dok').onclick = async () => {
+      const b = $('#dok'); b.disabled = true; b.textContent = 'Siliniyor…';
+      try {
+        const { getFunctions, httpsCallable } = await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-functions.js');
+        await httpsCallable(getFunctions(fbApp, 'europe-west3'), 'deleteAccount')({ confirm: 'SİL' });
+        ['iy_profile', 'iy_cart', 'iy_ref', 'iy_favs'].forEach(k => localStorage.removeItem(k));
+        await logout().catch(() => {});
+        location.href = '/?silindi=1';
+      } catch (e) { toast(e.message || 'Hesap silinemedi', 'bad'); b.disabled = false; b.textContent = 'Hesabımı kalıcı olarak sil'; }
+    };
+  };
   $$('#st .chip').forEach(c => c.onclick = () => c.classList.toggle('on'));
   $('#sv').onclick = async () => {
     const d = { name: $('#nm').value.trim(), gender: $('#gd').value, h: +$('#h').value || '', k: +$('#k').value || '', age: $('#ag').value, budget: $('#bd').value,

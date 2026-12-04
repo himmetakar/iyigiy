@@ -218,7 +218,7 @@ async function footer(site) {
     <div><p class="fh">Kadın</p>${list(col('kadin'))}</div>
     <div><p class="fh">Erkek</p>${list(col('erkek'))}</div>
     <div><p class="fh">iyigiy</p>${list([['Tüm kombinler', '/kombinler'], ['Hakkımızda', '/hakkimizda'], ['Sıkça sorulan sorular', '/sss'], ['Satış ortaklığı', '/influencer'], ['İletişim', '/iletisim']])}</div>
-    <div><p class="fh">Yardım</p>${list([['Teslimat ve kargo', '/teslimat'], ['İade ve değişim', '/iade-ve-degisim'], ['Gizlilik ve KVKK', '/gizlilik'], ['Hesabım', '/hesap']])}</div>
+    <div><p class="fh">Yardım</p>${list([['Teslimat ve kargo', '/teslimat'], ['İade ve değişim', '/iade-ve-degisim'], ['Gizlilik ve KVKK', '/gizlilik'], ['KVKK başvurusu', '/kvkk'], ['Hesabım', '/hesap']])}</div>
   </div><div class="legal"><span>© ${new Date().getFullYear()} iyigiy</span><span data-company>${legal}</span></div>`;
 }
 
@@ -271,6 +271,7 @@ async function kombinPage(req, res, site, slug) {
     ...(colors.length ? { color: colors.join(', ') } : {}),
     ...(g ? { audience: { '@type': 'PeopleAudience', suggestedGender: GENDERS[g].aud } } : {}),
     keywords: [kind && kind + ' kombini', k.occ, world, ...(k.styles || [])].filter(Boolean).join(', '),
+    ...(k.rating?.count ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: k.rating.avg, reviewCount: k.rating.count, bestRating: 5, worstRating: 1 } } : {}),
     ...(k.ownerName ? { additionalProperty: [{ '@type': 'PropertyValue', name: 'Hazırlayan', value: k.ownerName }] } : {}),
     offers: {
       '@type': 'Offer', url: canonical, priceCurrency: 'TRY', price: price2(total), priceValidUntil: validUntil,
@@ -293,6 +294,7 @@ async function kombinPage(req, res, site, slug) {
   const body = `<div class="kd"><div class="hero" id="hero">${big ? `<img src="${esc(big)}"${small ? ` srcset="${esc(small)} 480w, ${esc(big)} 960w" sizes="(max-width:860px) 92vw, 45vw"` : ''} alt="${esc(kombinAlt(k))}" width="540" height="960" fetchpriority="high">` : ''}</div><div>
     ${crumbsHtml(crumbs)}
     <div class="lab" style="margin-top:22px">${esc(world)}${k.occ ? ' · ' + esc(k.occ) : ''}</div><h1 style="margin:10px 0 14px">${esc(k.name)}</h1>
+    ${k.rating?.count ? `<p class="stars" style="margin:-4px 0 12px"><span aria-hidden="true">${'★'.repeat(Math.round(k.rating.avg))}${'☆'.repeat(5 - Math.round(k.rating.avg))}</span> <b>${String(k.rating.avg).replace('.', ',')}</b> · ${k.rating.count} yorum</p>` : ''}
     <p class="muted" style="line-height:1.7;max-width:560px">${esc(k.desc || '')}</p>
     ${k.ownerSlug && k.ownerName ? `<p style="font-size:13px;margin-top:10px"><a class="link" href="/${esc(k.ownerSlug)}">${esc(genitive(k.ownerName))} gardırobu</a></p>` : ''}
     <div class="pcs">${ps.map(p => pcard(p)).join('')}</div>
@@ -398,7 +400,7 @@ async function storePage(req, res, site, slug) {
 }
 
 /* ---------------- sitemap.xml ---------------- */
-const STATIC_PAGES = [['/hakkimizda', 0.4], ['/sss', 0.5], ['/iletisim', 0.3], ['/teslimat', 0.3], ['/iade-ve-degisim', 0.3], ['/gizlilik', 0.2], ['/influencer', 0.4]];
+const STATIC_PAGES = [['/hakkimizda', 0.4], ['/sss', 0.5], ['/iletisim', 0.3], ['/teslimat', 0.3], ['/iade-ve-degisim', 0.3], ['/gizlilik', 0.2], ['/kvkk', 0.2], ['/influencer', 0.4]];
 async function sitemap(req, res, site) {
   const [ks, ss, cat] = await Promise.all([
     db().collection('kombins').where('status', 'in', PUBLIC).get(),

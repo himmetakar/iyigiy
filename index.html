@@ -35,6 +35,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/nav.css">
 <link rel="stylesheet" href="/css/wardrobe.css">
 <style>
 /* ============ kapılar + karşılama ============ */
@@ -111,9 +112,8 @@ body.knob #prog{opacity:0}
   <div id="fronts"></div>
 </div>
 
-<div id="top"><div class="logo">iyigiy</div>
-  <nav class="tl"><a href="/kombinler">Tüm kombinler</a><a href="/hesap">Hesabım</a><a href="/sepet">Sepet <b data-cart-count></b></a></nav>
-  <div class="me" id="me"></div></div>
+<header id="top" class="hdr"><a class="brand" href="/"><img src="/icons/logo-mark.svg" alt="" width="38" height="38"><span class="wm"><b>iyigiy</b></span></a></header>
+<div class="me" id="me"></div>
 <nav class="sr-only" aria-label="Site haritası"><ul><li><a href="/kombinler">Hazır kombinler</a></li><li><a href="/kombinler/kadin">Kadın kombinleri</a></li><li><a href="/kombinler/erkek">Erkek kombinleri</a></li><li><a href="/hakkimizda">Hakkımızda</a></li><li><a href="/sss">Sıkça sorulan sorular</a></li><li><a href="/influencer">Satış ortaklığı</a></li><li><a href="/iletisim">İletişim</a></li></ul></nav>
 <a id="allBtn" href="/kombinler">Tüm kombinler →</a>
 <div id="hint"><span id="hintT">Kılıfları sağa sola itin, birine dokunun</span></div>
@@ -128,10 +128,10 @@ body.knob #prog{opacity:0}
 </div></div>
 
 <div class="door l"></div><div class="door r"></div>
-<div id="prog"><div class="logo">iyigiy</div><div class="pr"><div class="n" id="pn"></div><button class="skip" id="pskip" data-skip>Şimdilik atla</button></div></div>
+<div id="prog"><div class="logo"><img src="/icons/logo-mark.svg" alt="" width="30" height="30">iyigiy</div><div class="pr"><div class="n" id="pn"></div><button class="skip" id="pskip" data-skip>Şimdilik atla</button></div></div>
 <div id="intro">
   <section class="step on" data-k="hi">
-    <div class="lab rule">Davetiye ile</div>
+    <div class="lab rule">Kişisel gardırobunuz</div>
     <h1>Eşsiz bir <em>alışveriş deneyimine</em> hoş geldiniz.</h1>
     <p>Burada saatlerce ürün aramak yok. Size özel kombinleri gardırobunuza asabilmemiz için tercihlerinizi belirtmek ister misiniz? Altı kısa soru, bir dakika sürmez.</p>
     <div class="acts"><button class="btn" data-next>Tercihlerimi belirteyim</button><button class="skip" data-skip>Şimdilik bu adımı atla</button></div>
@@ -175,7 +175,8 @@ body.knob #prog{opacity:0}
 </div>
 
 <script type="module">
-import { db, fs, auth, loadCatalog, localProfile, saveLocalProfile, updateCartBadge, getSettings, sizeIndex } from '/js/app.js';
+import { db, fs, auth, loadCatalog, localProfile, saveLocalProfile, updateCartBadge, getSettings, sizeIndex, navMarkup, wireNav } from '/js/app.js';
+{ const t = document.getElementById('top'); t.innerHTML = navMarkup('home'); wireNav(t, 'home'); }
 import { dailyPicks, variedPicks } from '/js/reco.js';
 import { toWardrobeItems, hangWardrobe } from '/js/wardrobe.js';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];

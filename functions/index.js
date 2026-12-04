@@ -153,6 +153,65 @@ exports.tryonGenerate = onDocumentWritten(
     }
   });
 
+/* ---------------- müşteri: "Kombini üzerinde gör" ----------------
+   Müşteri kayıtlı boydan fotoğrafıyla yayındaki bir kombini kendi üzerinde görür. Sonuç yalnızca kendisine görünür
+   (Storage tryon/{uid}/), yayınlanmaz. Kurallar: giriş zorunlu, aynı kombin kişi başına bir kez üretilir (sonuç saklanır),
+   hata olursa en fazla 2 deneme; kişi başına günlük ve toplam üretim sınırı (Gemini maliyeti).
+   customerTryons/{uid}_{kombinId}.status: bekliyor → uretiliyor → hazir | hata */
+const CT_DAILY = 3, CT_TOTAL = 30, CT_ATTEMPTS = 2;
+exports.customerTryon = onCall({ cors: true }, async req => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Giriş yapın');
+  const kombinId = String(req.data?.kombinId || '');
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(kombinId)) throw new HttpsError('invalid-argument', 'Geçersiz kombin');
+  const [ks, bs] = await Promise.all([db.doc('kombins/' + kombinId).get(), db.doc('bodyPhotos/' + uid).get()]);
+  if (!ks.exists || !['yayinda', 'magaza'].includes(ks.data().status)) throw new HttpsError('not-found', 'Kombin yayında değil');
+  if (!bs.exists) throw new HttpsError('failed-precondition', 'Önce boydan fotoğrafınızı yükleyin');
+  const ref = db.doc(`customerTryons/${uid}_${kombinId}`), uRef = db.doc('customerTryonUsage/' + uid);
+  const today = new Date().toISOString().slice(0, 10);
+  return db.runTransaction(async tx => {
+    const [cur, u] = [await tx.get(ref), await tx.get(uRef)];
+    const c = cur.data();
+    if (c && ['bekliyor', 'uretiliyor', 'hazir'].includes(c.status)) return { status: c.status };   // aynı kombin yeniden üretilmez
+    if (c && (c.attempts || 0) >= CT_ATTEMPTS) throw new HttpsError('resource-exhausted', 'Bu kombin için görsel üretilemedi. Başka bir kombini deneyebilirsiniz.');
+    const ud = u.data() || {}, day = ud.day === today ? ud.dayCount || 0 : 0;
+    if (day >= CT_DAILY) throw new HttpsError('resource-exhausted', `Bugün en fazla ${CT_DAILY} kombini üzerinizde görebilirsiniz. Yarın yeniden deneyin.`);
+    if ((ud.total || 0) >= CT_TOTAL) throw new HttpsError('resource-exhausted', 'Deneme hakkınız doldu. Ekibimizle iletişime geçebilirsiniz.');
+    tx.set(uRef, { day: today, dayCount: day + 1, total: (ud.total || 0) + 1, lastAt: FieldValue.serverTimestamp() }, { merge: true });
+    tx.set(ref, { uid, kombinId, kombinName: ks.data().name || '', status: 'bekliyor', attempts: (c?.attempts || 0) + 1, createdAt: FieldValue.serverTimestamp(), error: FieldValue.delete() }, { merge: true });
+    return { status: 'bekliyor' };
+  });
+});
+exports.customerTryonGenerate = onDocumentWritten(
+  { document: 'customerTryons/{id}', secrets: [GEMINI_KEY], memory: '1GiB', timeoutSeconds: 300 },
+  async event => {
+    const after = event.data?.after;
+    if (!after?.exists || after.data().status !== 'bekliyor') return;
+    const ref = after.ref;
+    const t = await db.runTransaction(async tx => {
+      const s = await tx.get(ref);
+      if (!s.exists || s.data().status !== 'bekliyor') return null;
+      tx.update(ref, { status: 'uretiliyor', startedAt: FieldValue.serverTimestamp() });
+      return s.data();
+    });
+    if (!t) return;
+    try {
+      const [ks, bs, ss] = await Promise.all([db.doc('kombins/' + t.kombinId).get(), db.doc('bodyPhotos/' + t.uid).get(), db.doc('settings/main').get()]);
+      if (!ks.exists) throw new Error('Kombin bulunamadı');
+      if (!bs.exists) throw new Error('Boydan fotoğraf bulunamadı (silinmiş olabilir)');
+      const k = ks.data();
+      const ps = (await Promise.all((k.productIds || []).map(id => db.doc('products/' + id).get()))).filter(s => s.exists).map(s => ({ id: s.id, ...s.data() }));
+      const model = ss.exists && ss.data().geminiModel || DEFAULT_MODEL;
+      const out = await generate(GEMINI_KEY.value().trim(), model, { subject: 'self', gender: k.gender, pose: 'dogal', scene: 'studyo', body: await loadImage(bs.data().data) }, ps);
+      const path = await saveTryonResult(t.uid, 'c-' + t.kombinId, Buffer.from(out, 'base64'));
+      await ref.update({ status: 'hazir', resultImage: path, model, doneAt: FieldValue.serverTimestamp() });
+      logger.info('müşteri giydirme hazır', { kombin: t.kombinId });
+    } catch (e) {
+      logger.error('müşteri giydirme üretilemedi', { kombin: t.kombinId, err: e.message });
+      await ref.update({ status: 'hata', error: 'Görsel şu an üretilemedi. Biraz sonra yeniden deneyin.' }).catch(() => {});
+    }
+  });
+
 /* ---------------- karar: yayınla / yeniden üret / vazgeç ---------------- */
 exports.tryonDecide = onCall({ cors: true }, async req => {
   const uid = req.auth?.uid;
@@ -306,6 +365,28 @@ async function indexNow(paths) {
     logger.info('IndexNow', { status: r.status, n: paths.length });
   } catch (e) { logger.warn('IndexNow gönderilemedi', e.message); }
 }
+
+/* ---------------- sipariş, ödeme ve e-postalar ---------------- */
+const orders = require('./orders');
+const { queueMail, orderMail, returnMail } = require('./mail');
+exports.placeOrder = orders.placeOrder;
+exports.deleteAccount = require('./account').deleteAccount;
+const reviews = require('./reviews');
+exports.submitReview = reviews.submitReview;
+exports.reviewWritten = reviews.reviewWritten;
+exports.paymentReturn = orders.paymentReturn;
+// Sipariş durumu değişince müşteriye e-posta. Ödeme sayfasında bırakılan/başarısız ödemeler (odeme → iptal) bildirilmez.
+exports.orderMailer = onDocumentWritten('orders/{id}', async event => {
+  const b = event.data?.before?.data(), a = event.data?.after?.data();
+  if (!a || a.status === 'odeme' || a.status === b?.status) return;
+  if (b?.status === 'odeme' && a.status === 'iptal') return;
+  await queueMail(a.email, orderMail(event.params.id, a, a.status, await siteUrl()));
+});
+exports.returnMailer = onDocumentWritten('returns/{id}', async event => {
+  const b = event.data?.before?.data(), a = event.data?.after?.data();
+  if (!a || a.status === b?.status) return;
+  await queueMail(a.email, returnMail(event.params.id, a, await siteUrl()));
+});
 
 /* ---------------- sunucuda oluşturulan sayfalar ---------------- */
 exports.ssr = onRequest({ memory: '512MiB', timeoutSeconds: 30, concurrency: 40, maxInstances: 10, invoker: 'public' }, ssr);

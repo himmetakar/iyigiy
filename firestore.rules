@@ -98,6 +98,25 @@ service cloud.firestore {
       allow update: if isAdmin();
     }
 
+    // Müşterinin "üzerimde gör" sonuçları: yalnızca sahibi okur; oluşturma ve üretim sunucuda (customerTryon).
+    match /customerTryons/{id} {
+      allow read: if (signedIn() && resource.data.uid == me()) || isAdmin();
+      allow delete: if (signedIn() && resource.data.uid == me()) || isAdmin();
+      allow create, update: if false;
+    }
+    match /customerTryonUsage/{uid} {
+      allow read: if (signedIn() && me() == uid) || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // Kombin yorumları: herkes yayındakileri okur; yazma sunucuda (submitReview: yalnızca teslim alan müşteri).
+    // Yazar kendi yorumunu, admin uygunsuz yorumu siler.
+    match /reviews/{id} {
+      allow read: if resource.data.status == 'yayinda' || canAudit();
+      allow create, update: if false;
+      allow delete: if (signedIn() && resource.data.uid == me()) || isAdmin();
+    }
+
     // Kullanıcı profili (demo yönetici göremez)
     match /users/{uid} {
       allow read: if (signedIn() && me() == uid) || isAdmin();
@@ -105,21 +124,23 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Siparişler: müşteri oluşturur, durumunu yalnızca admin değiştirir.
-    // Not: fiyatlar şimdilik tarayıcıdan gelir; admin panelindeki siparişler sekmesi her kalemi
-    // güncel ürün fiyatıyla karşılaştırıp uyuşmazlığı işaretler. Ödeme bağlanınca sipariş sunucuda oluşturulmalı.
+    // Siparişler: yalnızca sunucu (Cloud Function placeOrder) oluşturur; fiyat ve toplam katalogdan hesaplanır.
+    // Müşteri kendi siparişini okur, durumunu yalnızca admin değiştirir.
     match /orders/{id} {
       allow read: if (signedIn() && resource.data.uid == me()) || canAudit();
-      allow create: if signedIn() && request.resource.data.uid == me()
-                    && request.resource.data.status == 'alindi'
-                    && request.resource.data.payment == 'test'
-                    && request.resource.data.total is number && request.resource.data.total > 0
-                    && request.resource.data.items is list
-                    && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 20
-                    && request.resource.data.createdAt == request.time
-                    && request.resource.data.keys().hasOnly(['uid', 'email', 'items', 'total', 'address', 'status', 'payment',
-                         'history', 'createdAt', 'refCode', 'refKombinId']);
+      allow create: if false;
       allow update, delete: if isAdmin();
+    }
+
+    // Ödeme anahtarları: kimse okuyamaz (yalnızca sunucu), admin yazar.
+    match /private/{id} {
+      allow read: if false;
+      allow write: if isAdmin();
+    }
+    // Giden e-posta kuyruğu (Trigger Email eklentisi): yalnızca sunucu ve admin.
+    match /mail/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     // İade ve değişim talepleri
@@ -158,17 +179,9 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
-    // Referanslı satışlar: alıcı kendi siparişi için oluşturur, influencer görür, admin onaylar.
-    // Kayıt, aynı numaralı ve aynı referans kodlu bir sipariş varsa açılabilir; komisyon tutara göre sınırlıdır.
+    // Referanslı satışlar: sipariş kesinleşince sunucu oluşturur, influencer görür, admin onaylar.
     match /refSales/{id} {
-      allow create: if isAdmin()
-                    || (signedIn() && request.resource.data.uid == me()
-                        && request.resource.data.status == 'beklemede'
-                        && get(/databases/$(database)/documents/refCodes/$(request.resource.data.code)).data.uid == request.resource.data.infUid
-                        && get(/databases/$(database)/documents/orders/$(id)).data.uid == me()
-                        && get(/databases/$(database)/documents/orders/$(id)).data.refCode == request.resource.data.code
-                        && request.resource.data.commission is number
-                        && request.resource.data.commission <= get(/databases/$(database)/documents/orders/$(id)).data.total * 0.3);
+      allow create: if isAdmin();
       allow read: if (signedIn() && resource.data.infUid == me()) || canAudit();
       allow update, delete: if isAdmin();
     }

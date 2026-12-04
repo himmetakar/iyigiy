@@ -1,6 +1,6 @@
 # Özellik: Kombini üzerinde gör
 
-Durum: planlandı, henüz yazılmadı.
+Durum: **yazıldı** (js/uzerimde.js, functions/index.js · customerTryon / customerTryonGenerate). Kişi başına günde 3, toplamda 30 üretim; aynı kombin bir kez üretilir, hata olursa 2 deneme.
 
 ## Kullanıcının isteği (kendi sözleriyle)
 

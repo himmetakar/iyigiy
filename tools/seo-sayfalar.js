@@ -1,4 +1,4 @@
-// Kurumsal sayfaları (hakkımızda, sss, iletişim, teslimat, iade, gizlilik) üretir ve
+// Kurumsal sayfaları (hakkımızda, sss, iletişim, teslimat, iade, gizlilik, kvkk) üretir ve
 // durağan dosyalardaki site adresini (ana sayfa, robots.txt) günceller.
 //
 // Kullanım (proje klasöründe):
@@ -119,11 +119,29 @@ const PAGES = {
 <h2>Amaçlar ve hukuki sebepler</h2>
 <p>Verileriniz siparişin kurulması ve ifası (KVKK m.5/2-c), yasal yükümlülüklerin yerine getirilmesi (m.5/2-ç), size uygun kombin ve beden önerisi sunulması ile satış ortağı komisyonlarının hesaplanması (meşru menfaat, m.5/2-f) amaçlarıyla işlenir. Boydan fotoğrafların görsel üretimi için işlenmesi yalnızca açık rızaya (m.5/1) dayanır ve rıza her an geri alınabilir.</p>
 <h2>Aktarım</h2>
-<p>Veriler, hizmetin sunulması için altyapı sağlayıcılarımıza (barındırma ve veri tabanı: Google Firebase), kargo ve ödeme hizmeti sağlayıcılarına ve yasal zorunluluk halinde yetkili kurumlara aktarılabilir. Boydan fotoğraflar, açık rızayla görsel üretim hizmeti sağlayıcısına (Google Gemini) aktarılır. Bu sağlayıcıların bir kısmı yurt dışındadır.</p>
+<p>Veriler, hizmetin sunulması için altyapı sağlayıcılarımıza (barındırma ve veri tabanı: Google Firebase), kargo ve ödeme hizmeti sağlayıcılarına ve yasal zorunluluk halinde yetkili kurumlara aktarılabilir. Kart bilgileriniz iyigiy'e hiç ulaşmaz; ödemeyi lisanslı ödeme kuruluşu iyzico kendi güvenli sayfasında alır. Sipariş e-postaları e-posta gönderim sağlayıcımız üzerinden iletilir. Boydan fotoğraflar, açık rızayla görsel üretim hizmeti sağlayıcısına (Google Gemini) aktarılır. Bu sağlayıcıların bir kısmı yurt dışındadır.</p>
+<h2>Saklama süreleri</h2>
+<p>Hesap ve tercih bilgileriniz hesabınız açık olduğu sürece saklanır. Hesabınızı sildiğinizde profiliniz, ölçüleriniz, adresiniz, fotoğraflarınız ve üretilen görselleriniz hemen silinir. Sipariş ve fatura kayıtları vergi ve ticaret mevzuatı gereği 10 yıl, ad ve iletişim bilgilerinden arındırılmış olarak saklanır.</p>
 <h2>Haklarınız</h2>
-<p>KVKK'nın 11. maddesi uyarınca verilerinizin işlenip işlenmediğini öğrenme, bilgi isteme, düzeltilmesini ya da silinmesini isteme, aktarıldığı kişileri öğrenme ve itiraz etme haklarına sahipsiniz. Başvurularınızı <a data-c="email" href="/iletisim">iletişim adresimize</a> iletebilirsiniz.</p>
+<p>KVKK'nın 11. maddesi uyarınca verilerinizin işlenip işlenmediğini öğrenme, bilgi isteme, düzeltilmesini ya da silinmesini isteme, aktarıldığı kişileri öğrenme ve itiraz etme haklarına sahipsiniz. Başvuru yollarını <a href="/kvkk">KVKK başvuru</a> sayfasında bulabilirsiniz. Hesabınızı Hesabım &gt; Profil sayfasından dilediğiniz an kendiniz silebilirsiniz.</p>
 <h2>Çerezler ve yerel depolama</h2>
 <p>Sitemiz reklam ya da izleme çerezi kullanmaz. Oturumunuzu sürdürmek, sepetinizi ve tercihlerinizi hatırlamak için zorunlu tarayıcı depolaması kullanılır.</p>`
+  },
+  kvkk: {
+    title: 'KVKK Başvurusu ve Hesap Silme | iyigiy', h1: 'KVKK başvurusu', type: 'WebPage',
+    desc: 'iyigiy kişisel veri başvurusu: verilerinizi öğrenme, düzeltme, silme ve hesabınızı kapatma yolları.',
+    body: `<p class="lead">Kişisel verileriniz üzerindeki haklarınızı nasıl kullanacağınız.</p>
+<h2>Hesabınızı kendiniz silin</h2>
+<p>Giriş yaptıktan sonra <a href="/hesap#profil">Hesabım &gt; Profil ve ölçüler</a> sayfasının altındaki <b>Hesabımı sil</b> düğmesiyle hesabınızı hemen kapatabilirsiniz. Silme işlemiyle:</p>
+<ul><li>Profiliniz, ölçüleriniz, tarz tercihleriniz ve kayıtlı adresiniz silinir.</li>
+<li>Boydan fotoğrafınız ve sizin için üretilen tüm görseller silinir.</li>
+<li>Giriş bilgileriniz silinir; aynı e-postayla yeniden kayıt olabilirsiniz.</li>
+<li>Siparişleriniz yasal saklama süresi boyunca ad, telefon, adres ve e-postadan arındırılarak tutulur.</li></ul>
+<p>Devam eden (teslim edilmemiş) siparişiniz ya da açık iade talebiniz varsa, işlem tamamlanana kadar hesap silinemez. Satış ortaklarının hesabı, bekleyen komisyon ödemeleri nedeniyle bizimle iletişime geçilerek kapatılır.</p>
+<h2>Diğer talepler</h2>
+<p>KVKK'nın 11. maddesindeki haklarınız (verilerinizin işlenip işlenmediğini öğrenme, bilgi isteme, düzeltme, silme, aktarıldığı kişileri öğrenme, itiraz) için kimliğinizi doğrulayabileceğimiz şekilde, hesabınıza kayıtlı e-posta adresinden <a data-c="email" href="/iletisim">iletişim adresimize</a> yazın. Başvurunuz en geç 30 gün içinde ücretsiz yanıtlanır.</p>
+<h2>Veri sorumlusu</h2>
+<p><span data-company>iyigiy</span>. Ayrıntılı aydınlatma metni: <a href="/gizlilik">Gizlilik ve KVKK</a>.</p>`
   }
 };
 

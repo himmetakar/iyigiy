@@ -1,18 +1,22 @@
 // Sepet ve ödeme adımı
 import {
-  db, fs, onUser, mountNav, getSettings, loadCatalog, loadKombinImage, kombinTotal, getCart, setCart, activeRef, commissionLines,
-  WORLDS, tl, esc, toast, $, $$, round2, localProfile, recommendSize
+  db, fs, fbApp, onUser, mountNav, getSettings, loadCatalog, loadKombinImage, kombinTotal, getCart, setCart, activeRef,
+  WORLDS, tl, esc, toast, $, $$, localProfile, recommendSize
 } from './app.js';
-const { doc, getDoc, setDoc, addDoc, collection, serverTimestamp } = fs;
+const { doc, getDoc } = fs;
 mountNav('cart');
 const root = $('#root');
 let U = null, S, CAT, prof = {};
+const callFn = async (name, data) => {
+  const { getFunctions, httpsCallable } = await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-functions.js');
+  return (await httpsCallable(getFunctions(fbApp, 'europe-west3'), name, { timeout: 60000 })(data)).data;
+};
 const modal = h => { $('#mbody').innerHTML = h; $('#modal').classList.add('on'); };
 
 onUser(async u => {
   U = u; S = await getSettings(); CAT = CAT || await loadCatalog();
   if (u) { const s = await getDoc(doc(db, 'users', u.uid)); prof = s.exists() ? s.data() : {}; }
-  render();
+  if (!paymentReturnView()) render();
 });
 
 function lines() {
@@ -45,8 +49,8 @@ function render() {
      <div class="sep"></div>
      <label class="check"><input type="checkbox" id="c1"> <span><a class="link" data-doc="on">Ön bilgilendirme formunu</a> okudum.</span></label>
      <label class="check" style="margin-top:8px"><input type="checkbox" id="c2"> <span><a class="link" data-doc="ms">Mesafeli satış sözleşmesini</a> onaylıyorum.</span></label>
-     <p class="note" style="margin-top:14px">Ödeme altyapısı henüz bağlı değil. Bu sipariş test siparişi olarak kaydedilir, kartınızdan ücret alınmaz.</p>
-     <button class="btn" id="buy" style="width:100%;margin-top:14px">Siparişi tamamla</button>`
+     ${S.payment?.live ? `<p class="note" style="margin-top:14px">Ödemeyi iyzico güvenli ödeme sayfasında yaparsınız; kart bilgileriniz iyigiy'e iletilmez. 9 taksite kadar.</p>` : `<p class="note" style="margin-top:14px">Ödeme altyapısı henüz bağlı değil. Bu sipariş test siparişi olarak kaydedilir, kartınızdan ücret alınmaz.</p>`}
+     <button class="btn" id="buy" style="width:100%;margin-top:14px">${S.payment?.live ? 'Ödemeye geç' : 'Siparişi tamamla'}</button>`
     : `<p class="muted" style="font-size:14px;line-height:1.6">Siparişi tamamlamak ve paketinizdeki markaları görmek için giriş yapın.</p>
        <a class="btn" style="width:100%;margin-top:14px" href="/hesap?next=/sepet">Giriş yap</a>`}
    </aside></div>`;
@@ -55,12 +59,15 @@ function render() {
     const el = document.createElement('div'); el.className = 'card ci';
     const ps = k.productIds.map(id => CAT.products[id]).filter(Boolean);
     const xs = (k.extraIds || []).map(id => CAT.products[id]).filter(Boolean);
-    const row = p => `<div class="pp"><span>${esc(p.name)}</span><select class="in" data-p="${p.id}">${(p.sizes?.length ? p.sizes : ['Tek beden']).map(s => `<option ${s === (c.sizes?.[p.id] || recommendSize(p.sizes, prof.h || localProfile().h, prof.k || localProfile().k)) ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select><span style="text-align:right">${tl(p.price)}</span></div>`;
+    const cur = p => c.sizes?.[p.id] || recommendSize(p.sizes, prof.h || localProfile().h, prof.k || localProfile().k, p.gender === 'unisex' ? k.gender : p.gender || k.gender, p.type);
+    const opts = p => { const v = cur(p), list = p.sizes?.length ? p.sizes : ['Tek beden'];
+      return (list.length > 1 && !v ? '<option value="" selected>Beden seçin</option>' : '') + list.map(s => `<option ${s === v || list.length === 1 ? 'selected' : ''}>${esc(s)}</option>`).join(''); };
+    const row = p => `<div class="pp"><span>${esc(p.name)}</span><select class="in" data-p="${p.id}">${opts(p)}</select><span style="text-align:right">${tl(p.price)}</span></div>`;
     el.innerHTML = `<div class="im" data-im></div><div><div class="between"><div><span class="lab">${WORLDS[k.world]} · ${esc(k.occ || '')}</span><h3 style="margin-top:6px">${esc(k.name)}</h3></div>
       <button class="link" data-rm style="font-size:13px">Kaldır</button></div>
       <div style="margin-top:12px">${ps.map(row).join('')}</div>
       ${xs.length ? `<div class="lab" style="margin-top:16px">Birlikte iyi gider · fiyata dahil değil</div>
-        <div style="margin-top:6px">${xs.map(p => `<div class="pp"><label class="check" style="color:var(--paper)"><input type="checkbox" data-x="${p.id}" ${(c.extras || []).includes(p.id) ? 'checked' : ''}> ${esc(p.name)}</label><select class="in" data-p="${p.id}">${(p.sizes?.length ? p.sizes : ['Tek beden']).map(s => `<option ${s === c.sizes?.[p.id] ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select><span style="text-align:right">+${tl(p.price)}</span></div>`).join('')}</div>` : ''}</div>`;
+        <div style="margin-top:6px">${xs.map(p => `<div class="pp"><label class="check" style="color:var(--paper)"><input type="checkbox" data-x="${p.id}" ${(c.extras || []).includes(p.id) ? 'checked' : ''}> ${esc(p.name)}</label><select class="in" data-p="${p.id}">${opts(p)}</select><span style="text-align:right">+${tl(p.price)}</span></div>`).join('')}</div>` : ''}</div>`;
     el.querySelectorAll('[data-x]').forEach(x => x.onchange = () => { const cart = getCart(); const it = cart.find(q => q.kombinId === k.id);
       it.extras = el.querySelectorAll('[data-x]').length ? [...el.querySelectorAll('[data-x]')].filter(q => q.checked).map(q => q.dataset.x) : []; setCart(cart); render(); });
     loadKombinImage(k, 480).then(s => { if (s) el.querySelector('[data-im]').style.backgroundImage = `url("${s}")`; });
@@ -68,7 +75,7 @@ function render() {
     el.querySelectorAll('[data-p]').forEach(s => s.onchange = () => { const cart = getCart(); const it = cart.find(x => x.kombinId === k.id); it.sizes = { ...(it.sizes || {}), [s.dataset.p]: s.value }; setCart(cart); });
     // seçili bedenleri sepete yaz (önerilen bedenler varsayılan olsun)
     const cart = getCart(); const it = cart.find(x => x.kombinId === k.id); it.sizes = it.sizes || {};
-    el.querySelectorAll('[data-p]').forEach(s => it.sizes[s.dataset.p] = it.sizes[s.dataset.p] || s.value); setCart(cart);
+    el.querySelectorAll('[data-p]').forEach(s => { if (s.value) it.sizes[s.dataset.p] = it.sizes[s.dataset.p] || s.value; }); setCart(cart);
     box.appendChild(el);
   });
   $$('[data-doc]').forEach(a => a.onclick = e => { e.preventDefault(); legal(a.dataset.doc); });
@@ -82,29 +89,28 @@ async function checkout() {
   const addr = { name: $('#an').value.trim(), phone: $('#ap').value.trim(), city: $('#ac').value.trim(), district: $('#ad').value.trim(), line: $('#al').value.trim() };
   if (Object.values(addr).some(v => !v)) return toast('Teslimat bilgilerini eksiksiz doldurun', 'bad');
   if (!$('#c1').checked || !$('#c2').checked) return toast('Ön bilgilendirme ve sözleşmeyi onaylayın', 'bad');
-  const b = $('#buy'); b.disabled = true; b.textContent = 'Kaydediliyor…';
+  const noSize = $$('#items select[data-p]').find(s => !s.value && !s.closest('.pp')?.querySelector('[data-x]:not(:checked)'));
+  if (noSize) { noSize.focus(); return toast('Her parçanın bedenini seçin', 'bad'); }
+  const b = $('#buy'); b.disabled = true; b.textContent = S.payment?.live ? 'Ödeme sayfası açılıyor…' : 'Kaydediliyor…';
   try {
-    const items = lines().map(({ c, k }) => ({ kombinId: k.id, name: k.name, world: k.world,
-      products: lineProducts(c, k).map(p => ({ pid: p.id, name: p.name, brand: p.brand, category: p.category, price: p.price, size: c.sizes?.[p.id] || p.sizes?.[0] || 'Tek beden',
-        ...((k.extraIds || []).includes(p.id) ? { extra: true } : {}) })) }));
-    const total = round2(items.reduce((s, i) => s + i.products.reduce((a, p) => a + p.price, 0), 0));
-    const ref = await activeRef();
-    const order = { uid: U.uid, email: U.email, items, total, address: addr, status: 'alindi', payment: 'test',
-      history: [{ status: 'alindi', at: new Date().toISOString() }], createdAt: serverTimestamp() };
-    if (ref && ref.infUid !== U.uid) { order.refCode = ref.code; order.refKombinId = ref.kombinId || null; }
-    const o = await addDoc(collection(db, 'orders'), order);
-    if (order.refCode) {
-      try {
-        const rc = await getDoc(doc(db, 'refCodes', ref.code));
-        const ls = commissionLines(items, ref, S, rc.exists() ? rc.data().customRates || {} : {});
-        await setDoc(doc(db, 'refSales', o.id), { code: ref.code, infUid: ref.infUid, uid: U.uid, orderNo: o.id.slice(0, 6).toUpperCase(), lines: ls, total,
-          net: round2(ls.reduce((s, l) => s + l.net, 0)), commission: round2(ls.reduce((s, l) => s + l.commission, 0)), status: 'beklemede', createdAt: serverTimestamp() });
-      } catch (e) { console.warn('refSale', e); }
-    }
-    await setDoc(doc(db, 'users', U.uid), { address: addr }, { merge: true });
-    setCart([]);
-    root.innerHTML = `<div style="max-width:620px;margin:8vh auto;text-align:center"><div class="lab">Teşekkürler</div><h1 style="margin:12px 0 14px">Siparişiniz <em>alındı</em></h1>
-      <p class="muted">Sipariş numaranız <b style="color:var(--paper)">#${o.id.slice(0, 6).toUpperCase()}</b>. Durumunu Hesabım sayfasından takip edebilirsiniz.</p>
-      <div class="row" style="justify-content:center;margin-top:28px"><a class="btn" href="/hesap#siparisler">Siparişlerim</a><a class="btn ghost" href="/">Gardıroba dön</a></div></div>`;
-  } catch (e) { console.error(e); toast('Sipariş kaydedilemedi: ' + e.message, 'bad'); b.disabled = false; b.textContent = 'Siparişi tamamla'; }
+    // Fiyat ve toplam sunucuda katalogdan hesaplanır; buradan yalnızca seçimler gider.
+    const cart = lines().map(({ c, k }) => ({ kombinId: k.id, extras: (c.extras || []).filter(id => (k.extraIds || []).includes(id)), sizes: c.sizes || {} }));
+    const r = await callFn('placeOrder', { cart, address: addr, ref: await activeRef(), consents: { preInfo: true, contract: true } });
+    if (r.paymentPageUrl) { location.href = r.paymentPageUrl; return; }   // iyzico ortak ödeme sayfası
+    setCart([]); thanks(r.orderId, r.test);
+  } catch (e) { console.error(e); toast(e.message || 'Sipariş kaydedilemedi', 'bad'); b.disabled = false; b.textContent = 'Siparişi tamamla'; }
+}
+function thanks(id, test) {
+  root.innerHTML = `<div style="max-width:620px;margin:8vh auto;text-align:center"><div class="lab">Teşekkürler</div><h1 style="margin:12px 0 14px">Siparişiniz <em>alındı</em></h1>
+    <p class="muted">Sipariş numaranız <b style="color:var(--paper)">#${esc(id.slice(0, 6).toUpperCase())}</b>. Onay e-postası gönderdik; durumunu Hesabım sayfasından takip edebilirsiniz.${test ? '<br><span style="font-size:13px">Test siparişi: kartınızdan ücret alınmadı.</span>' : ''}</p>
+    <div class="row" style="justify-content:center;margin-top:28px"><a class="btn" href="/hesap#siparisler">Siparişlerim</a><a class="btn ghost" href="/">Gardıroba dön</a></div></div>`;
+}
+// iyzico ödeme sayfasından dönüş: /sepet?siparis=ID ya da /sepet?odeme=hata
+function paymentReturnView() {
+  const p = new URLSearchParams(location.search), id = p.get('siparis');
+  if (!id && p.get('odeme') !== 'hata') return false;
+  history.replaceState(null, '', '/sepet');
+  if (id) { setCart([]); thanks(id); return true; }
+  toast('Ödeme tamamlanamadı. Kartınızdan ücret alınmadı; tekrar deneyebilirsiniz.', 'bad');
+  return false;
 }
